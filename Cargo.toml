@@ -89,10 +89,15 @@ thiserror = "2.0.21"
 #   (`% Processor Time`, frecuencias), `CallNtPowerInformation` para la frecuencia
 #   base por nucleo, y `GetPerformanceInfo` + `EnumPageFilesW` (ProcessStatus) para
 #   la memoria: el "swap" de sysinfo no es el archivo de paginacion (tarea 2.4).
+#   `GetIfTable2` (IpHelper + Ndis) para la red (tarea 2.6): el filtro `HardwareInterface`
+#   de Windows en vez de la heuristica de sysinfo `network`, que compilaria los mismos
+#   modulos (mas WinSock).
 #   Misma version y mismas features que ya activa sysinfo, asi que no se compila
 #   nada nuevo.
 sysinfo = { version = "0.40.5", default-features = false, features = ["disk", "system"] }
 windows = { version = "0.62.2", features = [
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
   "Win32_System_Performance",
   "Win32_System_Power",
   "Win32_System_ProcessStatus",

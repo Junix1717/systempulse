@@ -56,6 +56,9 @@ npm run build
 | `memory_matches_an_independent_windows_api`, `memory_invariants_hold_over_several_samples` | `crates/systempulse-core/tests/memory.rs` (integración) | Criterio de la 2.4 con datos **reales**: total idéntico al de `GlobalMemoryStatusEx` (vía sysinfo, otra API), disponible a ±256 MB; invariantes en 3 muestras seguidas |
 | `rates_come_from_the_previous_reading_of_the_same_volume`, `a_new_volume_starts_without_rates_and_a_removed_one_is_forgotten`, `a_counter_that_goes_back_gives_no_rate`, `zero_capacity_means_unavailable_not_zero`, `volume_ids_drop_the_trailing_backslash`, `removable_wins_over_the_technology` | `crates/systempulse-core/src/collect/disk.rs` | Lógica por volumen con lecturas simuladas: tasas, volumen que aparece (sin tasas) y desaparece (se olvida), contador que retrocede, capacidad 0 = `null` (un disco lleno sí da 0 libre), `id` y tipo |
 | `lists_the_system_volume_with_capacity`, `writing_a_file_raises_the_write_rate_of_its_volume` | `crates/systempulse-core/tests/disk.rs` (integración) | Criterio de la 2.5 con datos **reales**: el volumen del sistema aparece con capacidad; escribir 64 MB en `%TEMP%` (con `sync_all`) sube la escritura de **ese** volumen en ≥ 90 % de lo escrito. Borra el archivo |
+| `reads_the_interface_table`, `guids_are_formatted_like_windows`, `wide_strings_stop_at_the_first_nul` | `crates/systempulse-core/src/collect/iphlp.rs` | `GetIfTable2` real (incluye la loopback, GUID de 36 caracteres), formato del GUID y cadenas UTF-16 de tamaño fijo |
+| `only_physical_active_interfaces_are_listed`, `rates_come_from_the_previous_reading_of_the_same_guid`, `an_interface_that_goes_down_is_forgotten`, `interfaces_are_sorted_by_name` | `crates/systempulse-core/src/collect/network.rs` | Filtro con filas simuladas (Hyper-V, miniport WAN activo, filtro NDIS, loopback y Ethernet desconectada quedan fuera), tasas por GUID aunque se renombre la interfaz, interfaz que se desactiva y vuelve |
+| `listed_interfaces_are_consistent`, `sending_traffic_raises_the_transmitted_bytes` | `crates/systempulse-core/tests/network.rs` (integración) | Datos **reales**: interfaces con GUID y sin loopback; enviar 2,8 MB por UDP a `192.0.2.1` (RFC 5737, reservada: no llega a ningún servicio) sube el total enviado. Si no hay interfaz física o ruta por defecto (algunas VM de CI), no mide nada |
 
 **Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 
@@ -135,6 +138,8 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 | `scripts/memory-compare.ps1` | Comparación **automática** de la memoria con PDH y WMI, con tolerancias; sale con código 1 si alguna se supera |
 | `cargo run -p systempulse-core --example disk_probe -- 10` | Lo que mide el recolector de discos; con `--raw`, una línea `clave=valor` por volumen con la hora Unix en ms |
 | `scripts/disk-compare.ps1` | Comparación **automática** de los discos con PDH y WMI durante una escritura de 1 GB en `%TEMP%` (que borra al terminar); sale con código 1 si algo supera su tolerancia |
+| `cargo run -p systempulse-core --example network_probe -- 10` | Lo que mide el recolector de red (en Kbps, como el Administrador de tareas); con `--raw`, una línea `clave=valor` por interfaz |
+| `scripts/network-compare.ps1` | Comparación **automática** de la red con `Get-NetAdapter`, `Get-NetAdapterStatistics` y PDH, con tráfico de prueba (pings grandes al router, sin salir de la red local); sale con código 1 si algo supera su tolerancia |
 
 ### Procedimiento (CPU)
 
@@ -238,6 +243,29 @@ Resultado del 2026-12-13 (SSD NVMe de 512 GB, volumen C:, Windows 11 Home 26300)
 - La capacidad se compara con una lectura nueva tomada después de borrar el archivo; si no, el libre difería en el GB borrado.
 - Trampa de PowerShell que se repitió: una variable `$probe` pisaba el parámetro `[string]$Probe` (no distingue mayúsculas) y convertía el proceso en texto.
 - **Fallo intermitente de `cpu_collector_reads_real_metrics` (2026-12-13, durante la 2.5):** una vez, con la CPU en reposo, un núcleo salió como `None` en una muestra (PDH marcó su valor como no válido de forma transitoria; el recolector lo da como `null`, según la convención). No se reprodujo en 65 ejecuciones más. La prueba exigía un valor en cada núcleo en **una** muestra; ahora exige un valor válido de cada núcleo en al menos una de **tres** muestras seguidas, y el mensaje de fallo muestra todas. Al medir la frecuencia de fallos: contar por **código de salida** del binario de pruebas, no buscando el texto «FAILED» (eso dio un falso 15 de 15). Los binarios de las pruebas de integración están en `target\debug\build\systempulse-core\<hash>\out\`.
+### Red (tarea 2.6): comparación automática
+
+Sin intervención manual y sin descargar nada: el tráfico de prueba son pings de 65 000 bytes al router de la ruta por defecto, en 8 procesos a la vez. No sale de la red local.
+
+```powershell
+cargo build -p systempulse-core --example network_probe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\network-compare.ps1
+```
+
+Resultado del 2026-12-13 (Wi-Fi Realtek RTL8852BE, Windows 11 Home 26300):
+
+| Comprobación | Tolerancia | Resultado |
+| --- | --- | --- |
+| Interfaces listadas = `HardwareInterface` y `Up` según `Get-NetAdapter` | Iguales | 1 de 15 adaptadores ✅ |
+| Totales frente a `Get-NetAdapterStatistics` | 1 MB | 0 KB ✅ |
+| Recepción en la interfaz activa | ≥ 80 % de las respuestas (186 de 200, ~11,5 MB) | 14,4 MB ✅ |
+| Envío en la interfaz activa | Ídem | 12,9 MB ✅ |
+| Recibido en la ventana frente a PDH `Network Interface` | 10 % | 2,1 % ✅ |
+| Enviado en la ventana frente a PDH | 10 % | 1,7 % ✅ |
+
+- **El router limita el ICMP** (~0,4 MB/s por sentido): con pings en serie, la primera versión del script solo movió 0,9 MB en 13 s y el ruido de fondo distorsionaba la comparación. Ahora usa 8 procesos durante 40 s y calcula lo esperado a partir de las respuestas reales.
+- La comparación con PDH usa solo las muestras del probe cuyo intervalo cae dentro de la ventana de PDH.
+- Los pings en curso al terminar se detienen por PID; los archivos temporales se borran.
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.
