@@ -96,7 +96,7 @@ systempulse/
 │  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
 ├─ src/                    # Angular: app/, app/core/tauri/, index.html, styles.scss
 ├─ public/
-├─ scripts/                # verificación de la ventana real por CDP (ver TESTING.md)
+├─ scripts/                # verificación por CDP y medición de consumo (ver TESTING.md)
 ├─ docs/                   # BRIEF, PHASE0, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING, adr/, setup-check.ps1
 ├─ .github/workflows/ci.yml
 ├─ README.md, CHANGELOG.md, CLAUDE.md, LICENSE-MIT, LICENSE-APACHE

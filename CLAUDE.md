@@ -12,7 +12,7 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 _Actualizado: 2026-12-13._
 
-**Fase 1 en curso** (aprobada por el usuario el 2026-12-12): 9 de 10 tareas hechas. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 terminada** (aprobada por el usuario el 2026-12-12): 10 de 10 tareas hechas; falta fusionar el PR de la 1.10. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Tarea | Estado | Dónde |
 | --- | --- | --- |
@@ -24,14 +24,14 @@ _Actualizado: 2026-12-13._
 | 1.6 CI GitHub Actions | ✅ | PR #1 |
 | 1.7 `ping` + heartbeat por `Channel` | ✅ | PR #3 (`7a0d0af`) |
 | 1.8 Logs con `tracing` | ✅ | PR #4 (`8cc9eb8`) |
-| 1.9 Documentación inicial (8 archivos) | ✅ hecha, PR pendiente | rama `docs/initial-docs` |
-| 1.10 Línea base de consumo | ⏳ **siguiente** | antes, cerrar D5 |
+| 1.9 Documentación inicial (8 archivos) | ✅ | PR #5 (`069a7ec`) |
+| 1.10 Línea base de consumo | ✅ hecha, PR pendiente | rama `perf/consumption-baseline`; resultados en `docs/TESTING.md` |
 
 **Al retomar, en este orden:**
 
-1. Mirar el PR de la tarea 1.9 (rama `docs/initial-docs`; `gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
-2. Cerrar **D5** (objetivos de consumo) con el usuario. Propuesta: backend < 1 % de CPU y < 40 MB de RSS a 1 Hz; app completa con la UI visible < 3 % de CPU.
-3. Siguiente tarea: **1.10**, línea base de consumo de la app vacía (RSS y CPU del proceso Rust y de los `msedgewebview2.exe` por separado), con el portátil enchufado y el mismo plan de energía. Resultados en `docs/TESTING.md`. Con ella termina la Fase 1.
+1. Mirar el PR de la tarea 1.10 (rama `perf/consumption-baseline`; `gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
+2. Pendiente de D5: proponer al usuario un objetivo de RAM para WebView2 a partir de la línea base (349,7 MB de working set, 142,6 MB de memoria privada).
+3. Pedir al usuario la **aprobación explícita para empezar la Fase 2** (motor de recopilación). Primera tarea: **2.1**, modelos de dominio y tipos TS generados con `ts-rs` (dependencia nueva que hay que justificar).
 4. **La Fase 2 no empieza sin aprobación explícita del usuario.**
 
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
@@ -228,11 +228,13 @@ Problemas que ya ocurrieron y cómo evitarlos:
 | GPU (v0.3) | Este equipo solo tiene Intel Iris Xe: no se puede probar NVML | `nvml-wrapper` fuera hasta tener hardware NVIDIA |
 | VM limpia (Fase 7) | Windows 11 Home no tiene Hyper-V ni Sandbox | VirtualBox o VMware |
 
-## Objetivos de consumo (propuestos, D5)
+## Objetivos de consumo (D5, aprobada el 2026-12-13, [ADR 0005](docs/adr/0005-objetivos-de-consumo.md))
 
 - Backend: < 1 % CPU promedio a 1 Hz y < 40 MB RSS.
 - App completa con UI visible en Overview a 1 Hz: < 3 % CPU.
-- Medir backend y WebView2 por separado desde la Fase 1 (tarea 1.10).
+- Se **exigen** en las tareas 3.5 y 4.8. La línea base de la 1.10 solo se registra.
+- La RAM de WebView2 no tiene objetivo todavía: se fijará con los datos de la 1.10.
+- Método (ADR 0005): build de **release**; CPU normalizada entre los procesadores lógicos, como el Administrador de tareas; RAM = working set (y private bytes); backend = `systempulse.exe`, ventana = sus `msedgewebview2.exe` descendientes; mediana de varias tandas con `scripts/measure-consumption.ps1`. Portátil enchufado y mismo plan/modo de energía, anotados en `docs/TESTING.md`.
 
 ## Alcance del MVP (v0.1)
 
@@ -269,6 +271,7 @@ Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: 
   - D3 — alcance del MVP tal como lo define PHASE0 §11 (aprobada el 2026-12-12, ADR 0003).
   - D4 — hardware de desarrollo: único equipo, descrito en «Entorno de desarrollo» (confirmado el 2026-12-12).
   - D10 — licencia dual MIT OR Apache-2.0 y repo público desde el primer commit (aprobada el 2026-12-12, ADR 0004).
-- **Pueden esperar a su fase:** D5–D9 y D11–D13 (ver PHASE0 §13). En qué tarea hace falta cada una: tabla final de [docs/ROADMAP.md](docs/ROADMAP.md). La próxima es **D5 (objetivos de consumo), antes de la 1.10**.
+  - D5 — objetivos de consumo (aprobada el 2026-12-13, ADR 0005): se exigen en la 3.5 y la 4.8; la 1.10 solo registra la línea base.
+- **Pueden esperar a su fase:** D6–D9 y D11–D13 (ver PHASE0 §13). En qué tarea hace falta cada una: tabla final de [docs/ROADMAP.md](docs/ROADMAP.md). La próxima es **D6 (frecuencias y retención por defecto), en la tarea 2.8**; en la Fase 2 no hace falta ninguna antes.
 
 Actualizar este archivo cuando se resuelva cada decisión.

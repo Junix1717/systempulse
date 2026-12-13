@@ -1,6 +1,6 @@
 # Estrategia de pruebas de SystemPulse
 
-_Última actualización: 2026-12-13 (fin de la tarea 1.8)._
+_Última actualización: 2026-12-13 (fin de la tarea 1.10)._
 
 ## Principios
 
@@ -56,6 +56,7 @@ Las pruebas unitarias no ejecutan WebView2. Para comprobar la app de verdad, se 
 | Script | Qué verifica | Dónde usarlo |
 | --- | --- | --- |
 | `scripts/verify-heartbeat.mjs <puerto> [--reloads N]` | `ping` responde; el contador avanza unos 3 en 3 s; sigue funcionando tras N recargas; no hay errores en consola | `tauri dev` y build embebido |
+| `scripts/measure-consumption.ps1` | Consumo de CPU y RAM del backend y de WebView2 por separado (ver «Mediciones de consumo») | Build de release |
 | `scripts/check-csp.mjs <puerto>` | Tauri envía la cabecera CSP; un `<script>` en línea queda bloqueado; Angular carga | **Solo con el build embebido** (en dev la CSP no se aplica) |
 
 ### Procedimiento
@@ -100,7 +101,36 @@ Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con
 
 ## Mediciones de consumo
 
-Pendiente: es la tarea 1.10 (línea base de la app vacía). Condiciones obligatorias: **portátil enchufado y siempre el mismo plan de energía**, anotando ambos aquí. Hay que medir por separado el proceso Rust y los procesos `msedgewebview2.exe`. Objetivos propuestos en D5: backend < 1 % de CPU y < 40 MB; app completa < 3 % de CPU con la UI visible.
+Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.
+
+### Procedimiento
+
+```powershell
+npm run tauri build -- --no-bundle          # build de release con el frontend embebido
+powershell -ExecutionPolicy Bypass -File scripts\measure-consumption.ps1
+```
+
+El script:
+- Se niega a medir con batería (salvo con `-AllowBattery`, que no vale para registrar resultados) y anota el plan y el modo de energía.
+- Hace 3 tandas: 30 s de calentamiento y 120 s de medición cada una. Da la mediana.
+- Cierra la app de forma ordenada al final de cada tanda.
+
+**Condiciones fijas:** portátil enchufado, plan **Balanced** y modo **Equilibrado**, y sin actividad pesada en el equipo durante la medición (sin compilar ni reproducir vídeo).
+
+**Resolución:** Windows contabiliza el tiempo de CPU de un proceso por *ticks* del reloj (~15,6 ms). Un proceso que trabaja en ráfagas de microsegundos puede acumular 0 ticks en 120 s. Un «0 %» significa «por debajo de lo que se puede medir así» (del orden de < 0,01 %), no exactamente cero.
+
+### Resultados
+
+| Fecha | Tarea | Build | Condiciones | Backend CPU | Backend RAM (WS / privada) | WebView2 CPU | WebView2 RAM (WS / privada) | Total CPU |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-13 | 1.10 línea base (app vacía: ventana con `ping` y heartbeat a 1 Hz) | release, 8,6 MB | Enchufado; Balanced / Equilibrado | 0 % (< 0,01 %) | 31,7 / 9,2 MB | 0,07 % | 349,7 / 142,6 MB (6 procesos) | 0,07 % |
+
+Valores por tanda de la línea base (CPU de WebView2): 0,072 %, 0,141 % y 0,024 %. La RAM fue estable entre tandas (±1 MB).
+
+Lectura de la línea base:
+- **Backend:** ya está por debajo del objetivo de 40 MB. Todavía no recolecta métricas, así que la Fase 2 dirá cuánto añade el sampler.
+- **WebView2:** ocupa unas 11 veces más RAM que el backend (6 procesos: navegador, GPU, red, almacenamiento y renderizador). Es el riesgo R1. Su CPU en reposo es mínima, pero la interfaz actual solo actualiza un número por segundo; los gráficos de la Fase 3 serán la prueba real.
+- El *working set* de WebView2 incluye páginas compartidas con otros procesos, como las DLL de Edge. La memoria privada (142,6 MB) es la parte que realmente se le atribuye.
 
 ## Pendiente
 

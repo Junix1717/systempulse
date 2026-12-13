@@ -399,7 +399,7 @@ Las decisiones 1–4 bloquean el inicio de la Fase 1; el resto puede esperar a s
 - [x] **D2 — Temperatura de CPU fuera de alcance (sin drivers de kernel).** Recomendado: sí, con un aviso visible en la UI. **Aprobada el 2026-12-12** ([ADR 0002](adr/0002-sin-temperatura-cpu.md)).
 - [x] **D3 — Alcance del MVP (sección 11)**, con GPU, alertas y exportación en v0.2–0.3. ¿Lo aceptas o quieres alertas básicas dentro del MVP? **Aprobado tal cual el 2026-12-12** ([ADR 0003](adr/0003-alcance-mvp.md)).
 - [x] **D4 — Hardware de desarrollo.** ¿Qué CPU y GPU (NVIDIA, AMD, Intel) tienes? ¿Usas Windows 11 en español? Condiciona las pruebas de GPU y de PDH localizado. **Resuelta el 2026-12-12:** único equipo, portátil con i7-1255U (híbrida), Intel Iris Xe, 16 GB, NVMe 512 GB, Windows 11 Home en-US (es-MX instalado). NVML fuera mientras no haya hardware NVIDIA. Detalle en `CLAUDE.md` › Entorno de desarrollo.
-- [ ] **D5 — Objetivos de consumo** (backend < 1 % CPU y < 40 MB; app completa < 3 % CPU con la UI visible). ¿Te parecen adecuados?
+- [x] **D5 — Objetivos de consumo** (backend < 1 % CPU y < 40 MB; app completa < 3 % CPU con la UI visible). ¿Te parecen adecuados? **Aprobada el 2026-12-13** ([ADR 0005](adr/0005-objetivos-de-consumo.md)).
 - [ ] **D6 — Frecuencias por defecto:** UI a 1 s y almacenamiento a 5 s, con retención 48 h / 30 d / 365 d.
 - [ ] **D7 — Componente propio para ECharts frente a `ngx-echarts`.** Recomendado: propio.
 - [ ] **D8 — Barra de título personalizada** (sin marco nativo) para un aspecto de app especializada. Requiere manejar arrastre y botones, y conviene conservar los *snap layouts* de Windows 11. ¿La quieres desde la Fase 3?
