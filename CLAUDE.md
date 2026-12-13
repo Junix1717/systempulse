@@ -16,8 +16,8 @@ _Actualizado: 2026-12-13._
 
 | Fase 2 — Tarea | Estado | Dónde |
 | --- | --- | --- |
-| 2.1 Modelos de dominio + tipos TS con `ts-rs` | ✅ hecha, PR pendiente | rama `feat/domain-models` |
-| 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ⏳ | |
+| 2.1 Modelos de dominio + tipos TS con `ts-rs` | ✅ | PR #7 (`a3b9021`) |
+| 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ✅ hecha, PR pendiente | rama `feat/collector-trait` |
 | 2.3 Recolector de CPU (sysinfo + PDH) | ⏳ | |
 | 2.4 Recolector de memoria | ⏳ | |
 | 2.5 Recolector de discos | ⏳ | |
@@ -110,6 +110,8 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 ### Contratos
 
+- **Implementado en la 2.2** (`systempulse_core::collect` y `::error`): `trait Collector { type Output; fn collect(&mut self, ctx: &SampleContext) -> Result<Self::Output, CollectError> }`; `SampleContext { now: Instant, ts_ms: u64 }` (reloj monotónico para tasas, reloj de pared para el `Snapshot`); `CollectError::{Os { api, code }, Unavailable { what, reason }}`. **`Err` solo si no se pudo producir nada**; un fallo parcial es `Ok` con el campo a `None` + `warn!`. Despacho estático (el sampler guarda cada recolector con su tipo o genérico, no `Box<dyn>`); `Send` lo exige el sampler, no el trait. Las tasas de contadores acumulados se calculan con `collect::rate_per_sec` (`None` en la primera lectura, si el contador retrocede o si no pasó tiempo).
+
 - `trait Collector { fn collect(&mut self, ctx: &SampleContext) -> Result<Self::Output, CollectError> }`. Cada recolector guarda su lectura anterior para calcular deltas y tasas.
 - `Snapshot` inmutable por ciclo, compartido como `Arc<Snapshot>`: `{ ts_ms, cpu, memory, disks, networks, processes?, gpu? }`.
 - **Push, no pull:** el backend envía por `Channel`; la UI no hace polling con `invoke`.
@@ -180,6 +182,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
   ```powershell
   cargo fmt --all --check
   cargo clippy --workspace --all-targets -- -D warnings
+  $env:RUSTDOCFLAGS='-D warnings'; cargo doc --workspace --no-deps
   cargo test --workspace
   cargo deny check
   npm run lint
@@ -188,7 +191,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
   npm run build
   ```
 
-- **CI** (`.github/workflows/ci.yml`): se ejecuta en cada PR y en cada push a `main`, con tres jobs en paralelo: `frontend` (Windows), `rust` (Windows, con caché de `target/`; además comprueba que los tipos TS generados estén al día) y `cargo-deny` (Linux, porque la action usa Docker). Las actions van fijadas por **SHA de commit** con la versión en un comentario; al actualizarlas, obtener el SHA nuevo de la release (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`). Permisos mínimos (`contents: read`). El build de Rust no necesita `dist/` (en dev Tauri no incrusta el frontend), por eso los jobs no dependen entre sí.
+- **CI** (`.github/workflows/ci.yml`): se ejecuta en cada PR y en cada push a `main`, con tres jobs en paralelo: `frontend` (Windows), `rust` (Windows, con caché de `target/`; además genera la documentación con `cargo doc` sin avisos y comprueba que los tipos TS generados estén al día) y `cargo-deny` (Linux, porque la action usa Docker). Las actions van fijadas por **SHA de commit** con la versión en un comentario; al actualizarlas, obtener el SHA nuevo de la release (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`). Permisos mínimos (`contents: read`). El build de Rust no necesita `dist/` (en dev Tauri no incrusta el frontend), por eso los jobs no dependen entre sí.
 - **Flujo de trabajo:** los cambios entran en `main` mediante PR con el CI en verde. No hacer push directo a `main` salvo que el usuario lo pida.
 - **Lints de Rust** en `[workspace.lints]` (cada crate los hereda con `[lints] workspace = true`): `unsafe_code = "deny"`. Donde haga falta `unsafe` (PDH/DXGI), se permite solo en ese módulo con `#[allow(unsafe_code)]` y cada bloque lleva un comentario `// SAFETY:` (lo exige `clippy::undocumented_unsafe_blocks`). Tampoco se permiten `dbg!`, `todo!`, `unimplemented!`, `println!` ni `eprintln!` (los mensajes van por `tracing`).
 - **cargo-deny** (`deny.toml`, solo el árbol `x86_64-pc-windows-msvc`): las licencias son una lista blanca de las que aparecen hoy (MIT, Apache-2.0, BSD-3-Clause, Zlib, Unicode-3.0). MPL-2.0 solo se permite por crate (5 crates transitivos de Tauri). Una licencia nueva hace fallar el check y se revisa con el usuario antes de añadirla. Los crates duplicados solo dan aviso.

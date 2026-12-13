@@ -1,6 +1,6 @@
 # Estrategia de pruebas de SystemPulse
 
-_Última actualización: 2026-12-13 (fin de la tarea 2.1)._
+_Última actualización: 2026-12-13 (fin de la tarea 2.2)._
 
 ## Principios
 
@@ -15,6 +15,7 @@ Son los mismos que ejecuta el CI (`.github/workflows/ci.yml`):
 ```powershell
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+$env:RUSTDOCFLAGS='-D warnings'; cargo doc --workspace --no-deps
 cargo test --workspace
 cargo deny check
 npm run lint
@@ -43,6 +44,13 @@ npm run build
 | `export_bindings_*` (8, generadas por ts-rs) | `crates/systempulse-core/src/model/` | Escriben los tipos TS en `src/app/core/generated` |
 
 **Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
+| `computes_bytes_per_second_from_the_real_elapsed_time`, `unchanged_counter_is_zero_not_none`, `first_reading_has_no_rate`, `counter_going_backwards_has_no_rate`, `zero_elapsed_time_has_no_rate`, `current_reading_before_previous_has_no_rate` | `crates/systempulse-core/src/collect/rate.rs` | `rate_per_sec`: tasa con el tiempo real; sin tráfico es 0 (dato), no `None`; casos sin dato: primera lectura, contador que retrocede, tiempo cero |
+| `collector_keeps_its_previous_reading_to_compute_rates`, `collector_error_is_returned_as_is` | `crates/systempulse-core/src/collect/mod.rs` | Un recolector **falso** (`#[cfg(test)]`) usa el contrato `Collector` para guardar su lectura anterior y calcular tasas |
+| `unix_millis_counts_from_the_epoch`, `unix_millis_before_the_epoch_is_zero`, `sample_context_now_is_after_2026` | ídem | Marca de tiempo del `SampleContext`; un reloj anterior a 1970 da 0, sin `panic` |
+| `os_error_shows_the_code_in_hexadecimal`, `unavailable_error_explains_what_and_why`, `collect_error_is_a_standard_error` | `crates/systempulse-core/src/error.rs` | Mensajes de `CollectError`; implementa `Error + Send + Sync` |
+| Doc-tests de `Collector` y `rate_per_sec` | `collect/` | Los ejemplos de la documentación compilan y se cumplen |
+
+**Documentación de la API (CI):** `cargo doc --workspace --no-deps` con `RUSTDOCFLAGS=-D warnings` falla con enlaces rotos o rustdoc mal escrito.
 
 ### Angular (Vitest)
 
