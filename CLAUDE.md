@@ -6,7 +6,7 @@ Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs
 
 SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar los recursos del equipo, como alternativa moderna al Administrador de tareas de Windows. Tiene dos objetivos: ser una herramienta real de uso personal y de portafolio, y servir para que el usuario aprenda Rust, programación de sistemas, concurrencia y arquitectura.
 
-**Estado actual:** Fase 1 en curso (aprobada el 2026-12-12). Hechas: 1.1 (toolchain verificado con `docs/setup-check.ps1`), 1.2 (repositorio Git y GitHub), 1.3 (workspace + `systempulse-core`) 1.4 (Angular + Tauri: `npm run tauri dev` abre la ventana), 1.5 (herramientas de calidad) y 1.6 (CI en GitHub Actions). Siguiente: 1.7. Cada tarea necesita pruebas en verde y un commit propuesto; la Fase 2 no empieza sin aprobación del usuario.
+**Estado actual:** Fase 1 en curso (aprobada el 2026-12-12). Hechas: 1.1 (toolchain verificado con `docs/setup-check.ps1`), 1.2 (repositorio Git y GitHub), 1.3 (workspace + `systempulse-core`), 1.4 (Angular + Tauri: `npm run tauri dev` abre la ventana), 1.5 (herramientas de calidad), 1.6 (CI en GitHub Actions) y 1.7 (`ping` + heartbeat por `Channel`). Siguiente: 1.8. Cada tarea necesita pruebas en verde y un commit propuesto; la Fase 2 no empieza sin aprobación del usuario.
 
 **Repositorio:** https://github.com/Junix1717/systempulse (público), rama `main`. Titular del copyright: Jose Araya. Identidad de Git configurada **solo en este repo** (`git config --local`) con el email noreply de GitHub; la configuración global del equipo tiene el email personal, así que nunca cambiar ni saltarse la identidad local.
 
@@ -106,6 +106,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 - **Sampler** en hilo de SO dedicado (`std::thread`), único dueño de los recolectores: **nada de `Mutex` alrededor de `System`**. Publica en `tokio::sync::broadcast`.
 - **Puente UI:** tarea tokio por suscripción, con throttling propio. `Lagged` es aceptable (solo importa el último snapshot).
+- **Ciclo de vida de los streams:** `tauri::ipc::Channel::send` sigue devolviendo `Ok` después de recargar la página, aunque nadie escuche (comprobado en la tarea 1.7). Por tanto, un error de envío **no** sirve para saber que el frontend se fue: cada stream necesita una cancelación explícita (generación, `CancellationToken` o `unsubscribe`). El heartbeat de la 1.7 usa un contador de generación en `State`; las suscripciones de la 2.9/3.3 deben resolverlo igual.
 - **Escritor SQLite:** hilo dedicado, `mpsc` acotado, inserción por lotes cada 15–30 s en una transacción. La persistencia no puede perder datos en silencio.
 - **Lectores de historial:** `spawn_blocking` con conexión propia de solo lectura (WAL).
 - Usar `tauri::async_runtime`; no crear otro runtime de tokio.

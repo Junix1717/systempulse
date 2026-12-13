@@ -9,7 +9,7 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | Fase | Versión | Estado |
 | --- | --- | --- |
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
-| 1 — Configuración del entorno | MVP | 🔄 6 de 10 tareas |
+| 1 — Configuración del entorno | MVP | 🔄 7 de 10 tareas |
 | 2 — Motor de recopilación | MVP | ⏳ |
 | 3 — Interfaz y tiempo real | MVP | ⏳ |
 | 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
@@ -31,7 +31,7 @@ Alcance del MVP: [ADR 0003](adr/0003-alcance-mvp.md).
 | 1.4 | Proyecto Angular + app Tauri 2 | ✅ | `774f19f` |
 | 1.5 | Herramientas de calidad | ✅ | `7dbfcc8` |
 | 1.6 | CI en GitHub Actions (`windows-latest`) | ✅ | [PR #1](https://github.com/Junix1717/systempulse/pull/1) · `4f319f5` |
-| 1.7 | Comando `ping` y `Channel` con un contador real del backend | ⏳ | — |
+| 1.7 | Comando `ping` y `Channel` con un contador real del backend | ✅ | `feat/ipc-heartbeat` (PR pendiente) |
 | 1.8 | Logs con `tracing` a archivo rotativo | ⏳ | — |
 | 1.9 | Primera versión de README, docs/\* y CHANGELOG | 🔄 | ROADMAP creado; faltan los demás |
 | 1.10 | Línea base de consumo de la app vacía | ⏳ | — |
@@ -39,6 +39,7 @@ Alcance del MVP: [ADR 0003](adr/0003-alcance-mvp.md).
 Notas de la fase:
 
 - **1.4:** el criterio de PHASE0 dice `cargo tauri dev`; se usa `npm run tauri dev` porque el CLI de Tauri es una devDependency de npm (es el mismo CLI). El mínimo de Rust subió a 1.92, que es el que exige Tauri 2.13.
+- **1.7:** verificado en la ventana real, tanto en dev como con el frontend embebido (con CSP): `ping` responde y el contador avanza 3 en 3 s. Se corrigió una fuga de hilos al recargar la página (`Channel::send` sigue devolviendo `Ok` sin receptor): ahora un contador de generación garantiza un único heartbeat activo.
 - **1.6:** tres jobs en paralelo (`frontend`, `rust`, `cargo-deny`) con las actions fijadas por SHA. Desde esta tarea, los cambios entran en `main` mediante PR con el CI en verde.
 
 ## Fase 2 — Motor de recopilación
