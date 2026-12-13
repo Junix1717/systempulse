@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Modelos de dominio del MVP (`Snapshot`, CPU, memoria, discos, red, procesos e información estática) en `systempulse-core`, con tipos TypeScript generados por `ts-rs` en `src/app/core/generated`; el CI falla si están desactualizados (tarea 2.1).
 - Ventana de escritorio con Tauri 2 y frontend Angular 22 (zoneless, signals), con CSP restrictiva y capabilities mínimas (tarea 1.4).
 - Comando `ping` y canal de heartbeat: primera comunicación entre Angular y Rust, tanto petición/respuesta como streaming desde el backend (tarea 1.7, [#3](https://github.com/Junix1717/systempulse/pull/3)).
 - Logs estructurados con `tracing` en `%LOCALAPPDATA%\SystemPulse\logs`: un archivo por día (se conservan 14), escritura sin bloquear, filtro con `SYSTEMPULSE_LOG` y registro de los `panic` (tarea 1.8, [#4](https://github.com/Junix1717/systempulse/pull/4)).

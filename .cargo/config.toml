@@ -1,0 +1,11 @@
+# Configuracion de Cargo para todo el workspace.
+
+[env]
+# Tipos TypeScript generados por ts-rs (tarea 2.1). `cargo test` los escribe en el
+# frontend; el CI comprueba que el resultado coincide con lo commiteado.
+# `relative = true`: la ruta es relativa a la raiz del repo (donde esta este archivo).
+TS_RS_EXPORT_DIR = { value = "src/app/core/generated", relative = true }
+# ts-rs traduce u64/i64 a `bigint` por defecto, pero el JSON los envia como `number`:
+# los tipos mentirian. `number` es exacto hasta 2^53 (9 PB en bytes, o el ano 287 000
+# en milisegundos), suficiente para todos nuestros valores.
+TS_RS_LARGE_INT = "number"

@@ -8,6 +8,9 @@ coverage/
 target/
 package-lock.json
 
+# Tipos TypeScript generados por ts-rs (cargo test): no se editan ni se formatean.
+src/app/core/generated/
+
 # Rust lo formatea rustfmt; src-tauri/gen lo genera Tauri.
 src-tauri/
 

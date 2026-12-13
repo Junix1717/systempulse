@@ -6,6 +6,10 @@ const angular = require('angular-eslint');
 
 module.exports = defineConfig([
   {
+    // Tipos generados por ts-rs desde Rust (tarea 2.1): no se editan a mano.
+    ignores: ['src/app/core/generated/**'],
+  },
+  {
     files: ['**/*.ts'],
     extends: [
       eslint.configs.recommended,

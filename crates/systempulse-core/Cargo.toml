@@ -15,3 +15,8 @@ workspace = true
 
 # Regla de ADR 0001: este crate NUNCA depende de `tauri`.
 [dependencies]
+serde.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
