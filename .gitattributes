@@ -1,0 +1,20 @@
+# Normaliza los finales de linea en el repositorio (LF), independientemente de
+# core.autocrlf en cada equipo. Coincide con .editorconfig.
+* text=auto eol=lf
+
+*.ps1  text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+# Binarios: nunca convertir.
+*.png  binary
+*.ico  binary
+*.icns binary
+*.jpg  binary
+*.gif  binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.db   binary
