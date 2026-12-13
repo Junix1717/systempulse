@@ -34,6 +34,7 @@ pub struct HeartbeatState {
 /// app enlaza con `systempulse-core`.
 #[tauri::command]
 pub fn ping() -> String {
+    tracing::debug!("ping");
     format!("pong · systempulse-core {}", systempulse_core::VERSION)
 }
 
@@ -57,7 +58,10 @@ pub fn start_heartbeat(
         move |seq| on_tick.send(seq).is_ok(),
     )
     .map(|_handle| ())
-    .map_err(|err| format!("no se pudo crear el hilo del heartbeat: {err}"))
+    .map_err(|err| {
+        tracing::error!(%err, "could not spawn the heartbeat thread");
+        format!("no se pudo crear el hilo del heartbeat: {err}")
+    })
 }
 
 /// Inicia una generación nueva y lanza su hilo de ticks.
@@ -71,6 +75,7 @@ fn spawn_ticker(
 ) -> io::Result<JoinHandle<()>> {
     // `fetch_add` devuelve el valor anterior: la generación de este hilo es la siguiente.
     let mine = generation.fetch_add(1, Ordering::SeqCst) + 1;
+    tracing::info!(generation = mine, "heartbeat started");
     thread::Builder::new()
         .name(format!("heartbeat-{mine}"))
         // `move` transfiere al hilo nuevo la propiedad de `generation` y `send`
@@ -80,6 +85,7 @@ fn spawn_ticker(
             run_ticker(interval, |seq| {
                 generation.load(Ordering::SeqCst) == mine && send(seq)
             });
+            tracing::debug!(generation = mine, "heartbeat stopped");
         })
 }
 

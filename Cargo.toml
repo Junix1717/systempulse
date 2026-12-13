@@ -49,4 +49,16 @@ systempulse-core = { path = "crates/systempulse-core" }
 # Shell de escritorio e IPC (stack acordado, PHASE0 §3). Solo la usa src-tauri:
 # systempulse-core nunca depende de tauri (ADR 0001).
 tauri = "2.13.1"
+
+# Logs estructurados (tarea 1.8, PHASE0 §3).
+# - tracing: macros (`info!`, `warn!`...) y spans. Lo usara tambien el nucleo (Fase 2)
+#   para medir cada recoleccion.
+# - tracing-subscriber: formato y filtro por nivel. Sus features por defecto incluyen
+#   `tracing-log`, que reenvia los logs del crate `log` (los usa Tauri) a tracing.
+#   No se activa `env-filter` (arrastra `regex`): basta el filtro `Targets`.
+# - tracing-appender: archivo con rotacion diaria y escritura en un hilo aparte,
+#   para que escribir un log nunca bloquee al hilo que lo emite.
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+tracing-appender = "0.2.5"
 tauri-build = "2.8.1"
