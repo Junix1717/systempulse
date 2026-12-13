@@ -54,6 +54,8 @@ npm run build
 | `performance_info_is_consistent`, `page_files_fit_inside_the_commit_limit`, `pages_are_converted_to_bytes_without_overflow` | `crates/systempulse-core/src/collect/psapi.rs` | `GetPerformanceInfo` y `EnumPageFilesW` reales: página de 4 KiB, disponible ≤ total, commit ≤ límite, límite ≥ RAM, paginación dentro del límite; conversión de páginas a bytes sin desbordamiento |
 | `collects_consistent_values` | `crates/systempulse-core/src/collect/memory.rs` | Usada + disponible = total, commit ≤ límite, paginación usada ≤ tamaño |
 | `memory_matches_an_independent_windows_api`, `memory_invariants_hold_over_several_samples` | `crates/systempulse-core/tests/memory.rs` (integración) | Criterio de la 2.4 con datos **reales**: total idéntico al de `GlobalMemoryStatusEx` (vía sysinfo, otra API), disponible a ±256 MB; invariantes en 3 muestras seguidas |
+| `rates_come_from_the_previous_reading_of_the_same_volume`, `a_new_volume_starts_without_rates_and_a_removed_one_is_forgotten`, `a_counter_that_goes_back_gives_no_rate`, `zero_capacity_means_unavailable_not_zero`, `volume_ids_drop_the_trailing_backslash`, `removable_wins_over_the_technology` | `crates/systempulse-core/src/collect/disk.rs` | Lógica por volumen con lecturas simuladas: tasas, volumen que aparece (sin tasas) y desaparece (se olvida), contador que retrocede, capacidad 0 = `null` (un disco lleno sí da 0 libre), `id` y tipo |
+| `lists_the_system_volume_with_capacity`, `writing_a_file_raises_the_write_rate_of_its_volume` | `crates/systempulse-core/tests/disk.rs` (integración) | Criterio de la 2.5 con datos **reales**: el volumen del sistema aparece con capacidad; escribir 64 MB en `%TEMP%` (con `sync_all`) sube la escritura de **ese** volumen en ≥ 90 % de lo escrito. Borra el archivo |
 
 **Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 
@@ -131,6 +133,8 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 | `scripts/cpu-compare.ps1` | Todos los contadores candidatos de la misma muestra PDH, con contador `[ss/total s]`, fase de estabilización, avisos visuales y sonoros para las capturas, y CSV |
 | `cargo run -p systempulse-core --example memory_probe -- 5` | Lo que mide el recolector de memoria; con `--raw`, una línea `clave=bytes` para scripts |
 | `scripts/memory-compare.ps1` | Comparación **automática** de la memoria con PDH y WMI, con tolerancias; sale con código 1 si alguna se supera |
+| `cargo run -p systempulse-core --example disk_probe -- 10` | Lo que mide el recolector de discos; con `--raw`, una línea `clave=valor` por volumen con la hora Unix en ms |
+| `scripts/disk-compare.ps1` | Comparación **automática** de los discos con PDH y WMI durante una escritura de 1 GB en `%TEMP%` (que borra al terminar); sale con código 1 si algo supera su tolerancia |
 
 ### Procedimiento (CPU)
 
@@ -210,6 +214,30 @@ Resultado del 2026-12-13 (i7-1255U, 16 GB, Windows 11 Home 26300; 10 rondas, tod
 - La primera versión del script daba ~150 MB en la primera ronda: la primera llamada a `Get-Counter` y a CIM carga módulos entre las dos lecturas. El script hace ahora un calentamiento.
 - La diferencia con «En uso» es la lista modificada más ese ruido (ver `docs/REQUIREMENTS.md`).
 - **Hallazgo:** el *swap* de sysinfo daba 1,54 GB usados de paginación frente a 0,11 GB reales. Por eso el recolector no lo usa.
+### Discos (tarea 2.5): comparación automática
+
+Sin intervención manual. El script lanza el probe en segundo plano, escribe 1 GB en `%TEMP%` con `WriteThrough` (para que llegue al disco), lee PDH en la misma ventana, borra el archivo y compara.
+
+```powershell
+cargo build -p systempulse-core --example disk_probe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\disk-compare.ps1
+```
+
+Resultado del 2026-12-13 (SSD NVMe de 512 GB, volumen C:, Windows 11 Home 26300):
+
+| Comprobación | Tolerancia | Resultado |
+| --- | --- | --- |
+| La escritura aparece en el volumen de `%TEMP%` | ≥ 80 % de 1024 MB | 1033 MB ✅ |
+| Total escrito frente a PDH `LogicalDisk(C:)` | 10 % | 1033 frente a 1012 MB (2,1 %) ✅ |
+| Otros volúmenes no reciben la escritura | < 10 % | Solo hay C: ✅ |
+| Capacidad frente a WMI `Win32_LogicalDisk.Size` | Exacta | Idéntica ✅ |
+| Libre frente a WMI `Win32_LogicalDisk.FreeSpace` | 256 MB | 0,1 MB ✅ |
+
+- Antes de implementar, una medición segundo a segundo de `IOCTL_DISK_PERFORMANCE` sobre `C:` frente a PDH `LogicalDisk(C:)` y `PhysicalDisk(_Total)` dio < 1 % en cada segundo, **sin permisos de administrador**.
+- La comparación usa el **total de toda la ventana** y no segundo a segundo: una escritura de 1 GB cae en uno o dos segundos, y un desfase de 1 s entre las dos fuentes la perdía (la primera versión del script daba 756 frente a 1024 MB por eso).
+- La capacidad se compara con una lectura nueva tomada después de borrar el archivo; si no, el libre difería en el GB borrado.
+- Trampa de PowerShell que se repitió: una variable `$probe` pisaba el parámetro `[string]$Probe` (no distingue mayúsculas) y convertía el proceso en texto.
+- **Fallo intermitente de `cpu_collector_reads_real_metrics` (2026-12-13, durante la 2.5):** una vez, con la CPU en reposo, un núcleo salió como `None` en una muestra (PDH marcó su valor como no válido de forma transitoria; el recolector lo da como `null`, según la convención). No se reprodujo en 65 ejecuciones más. La prueba exigía un valor en cada núcleo en **una** muestra; ahora exige un valor válido de cada núcleo en al menos una de **tres** muestras seguidas, y el mensaje de fallo muestra todas. Al medir la frecuencia de fallos: contar por **código de salida** del binario de pruebas, no buscando el texto «FAILED» (eso dio un falso 15 de 15). Los binarios de las pruebas de integración están en `target\debug\build\systempulse-core\<hash>\out\`.
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.

@@ -19,8 +19,8 @@ _Actualizado: 2026-12-13._
 | 2.1 Modelos de dominio + tipos TS con `ts-rs` | ✅ | PR #7 (`a3b9021`) |
 | 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ✅ | PR #8 (`7a6371f`) |
 | 2.3 Recolector de CPU (sysinfo + PDH) | ✅ | PR #9 (`087acae`) |
-| 2.4 Recolector de memoria | 🔄 implementado y validado automáticamente; pendiente de PR | rama `feat/memory-collector` |
-| 2.5 Recolector de discos | ⏳ | |
+| 2.4 Recolector de memoria | ✅ | PR #10 (`de925c1`) |
+| 2.5 Recolector de discos | 🔄 implementado y validado automáticamente; pendiente de PR | rama `feat/disk-collector` |
 | 2.6 Recolector de red | ⏳ | |
 | 2.7 Recolector de procesos | ⏳ | |
 | 2.8 Sampler (deadline, broadcast, ring buffer) | ⏳ | necesita D6 |
@@ -33,7 +33,7 @@ _Actualizado: 2026-12-13._
 1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
 2. Seguir con la primera tarea ⏳ de la tabla. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
 3. Antes de la 2.8, cerrar **D6** (frecuencias y retención por defecto) con el usuario.
-4. Antes de cerrar la Fase 2: prueba manual de PDH con Windows en es-MX (R9). **La Fase 3 no empieza sin aprobación explícita del usuario.**
+4. Antes de cerrar la Fase 2, **pruebas manuales agrupadas en una sola petición al usuario**: PDH con Windows en es-MX (R9) y aparición y desaparición de un pendrive USB (2.5). **La Fase 3 no empieza sin aprobación explícita del usuario.**
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
 
 - Rama por tarea (`feat/…`, `ci/…`, `docs/…`) → checks locales en verde → commit (Conventional Commits, con el trailer `Co-Authored-By` de Claude) → push → PR con descripción en inglés → CI en verde → **fusionar solo con aprobación del usuario**, con squash y `--delete-branch`.
@@ -128,6 +128,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - Contadores PDH siempre con `PdhAddEnglishCounterW` (independiente del idioma del SO).
 - **Implementado en la 2.3** (validado solo en el i7-1255U con Windows 11 Home 26300; no generalizar): el uso de CPU (total y por procesador lógico) sale de PDH `% Processor Time`, recortado a 0–100, igual que el «Uso» del Administrador de tareas (error medio 1,3 puntos). **No** usar `% Processor Utility`: escala por la frecuencia y se separó hasta 18 puntos con la CPU por debajo de su base. Dos frecuencias: `nominal_freq_mhz` = PDH `Processor Frequency (_Total)`, la «Velocidad» del Administrador de tareas (no refleja turbo ni throttling); `effective_freq_mhz` = `% Processor Performance (_Total)` × **media** de las bases por núcleo, una **estimación** que solo vale como indicio de turbo o throttling. La base por núcleo sale de `CallNtPowerInformation` → `MaxMhz` (PDH `Processor Frequency` baja a ratos y no sirve como base). Los contadores de frecuencia son opcionales: si faltan, el campo es `null`. `StaticInfo.per_core_base_mhz` distingue P/E. El `unsafe` vive solo en `collect/pdh.rs` (`PdhQuery` con `Drop`) y `collect/power.rs`. Validación: `cpu_probe`, `scripts/cpu-load.ps1` y `scripts/cpu-compare.ps1` (procedimiento en `docs/TESTING.md`).
 - **Implementado en la 2.4:** la memoria sale de `GetPerformanceInfo` (total, disponible, commit y límite) y `EnumPageFilesW` (archivo de paginación, `Option`: `null` si falla), en `collect/psapi.rs` (`unsafe`) y `collect/memory.rs`. **No** usar el *swap* de sysinfo: en Windows es `CommitTotal − PhysicalTotal`, no el archivo de paginación (daba 1,54 GB frente a 0,11 GB reales). `used = total − disponible` incluye la lista modificada, que el «En uso» del Administrador de tareas no cuenta (~70 MB aquí). Validación automática: `scripts/memory-compare.ps1` (PDH + WMI, con tolerancias).
+- **Implementado en la 2.5:** discos sobre `sysinfo` `Disks` (feature `disk`): volúmenes fijos o extraíbles con punto de montaje (sin red ni particiones sin letra), `id` = punto de montaje sin barra final (`C:`). E/S **por volumen** con los bytes acumulados de `IOCTL_DISK_PERFORMANCE` (sin admin; coincide con PDH `LogicalDisk` a < 1 %) → `rate_per_sec`, guardando la lectura anterior por `id` (un volumen nuevo empieza sin tasas). sysinfo deja la capacidad a 0 si falla: se convierte en `null`. Validación automática: `scripts/disk-compare.ps1` (escribe y borra 1 GB en `%TEMP%`) y `tests/disk.rs` (64 MB con `sync_all`). Pendiente: prueba con pendrive USB, junto con las demás manuales antes de cerrar la Fase 2.
 +
 - CPU % de procesos normalizado dividiendo entre núcleos lógicos (como el Administrador de tareas).
 - Filtrar interfaces de red virtuales (Hyper-V, VPN, loopback).

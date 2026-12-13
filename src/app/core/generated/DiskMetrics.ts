@@ -3,11 +3,15 @@ import type { DiskKind } from "./DiskKind";
 
 /**
  * Estado de un volumen montado (RF-04).
+ *
+ * Solo se listan volúmenes fijos o extraíbles con punto de montaje; las
+ * unidades de red y las particiones sin letra (recuperación, EFI) no.
  */
 export type DiskMetrics = { 
 /**
- * Identificador estable del volumen entre muestras. Qué se usa exactamente
- * (letra o GUID del volumen) se decide en la tarea 2.5.
+ * Identificador estable entre muestras: el punto de montaje sin la barra
+ * final (`C:`), igual que la instancia de PDH `LogicalDisk`. Si el volumen
+ * cambia de letra, cuenta como uno nuevo.
  */
 id: string, 
 /**
@@ -17,12 +21,26 @@ mountPoint: string,
 /**
  * Etiqueta del volumen; puede estar vacía.
  */
-label: string, kind: DiskKind, totalBytes: number, availableBytes: number, 
+label: string, 
 /**
- * Lectura en bytes/s durante el último intervalo.
+ * Sistema de archivos (`NTFS`, `FAT32`, `exFAT`…); puede estar vacío.
+ */
+fileSystem: string, kind: DiskKind, 
+/**
+ * Capacidad del volumen. `None` si no se pudo leer.
+ */
+totalBytes: number | null, 
+/**
+ * Espacio libre disponible para el usuario actual (respeta las cuotas,
+ * como el Explorador de archivos). `None` si no se pudo leer.
+ */
+availableBytes: number | null, 
+/**
+ * Lectura en bytes/s durante el último intervalo. `None` en la primera
+ * muestra del volumen o si el contador retrocede.
  */
 readBps: number | null, 
 /**
- * Escritura en bytes/s durante el último intervalo.
+ * Escritura en bytes/s durante el último intervalo. Ídem.
  */
 writeBps: number | null, };
