@@ -6,6 +6,8 @@
 //!
 //! Los módulos se añaden cuando cada uno tiene contenido real.
 
+pub mod collect;
+pub mod error;
 pub mod model;
 pub mod paths;
 

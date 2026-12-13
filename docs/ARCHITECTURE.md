@@ -2,7 +2,7 @@
 
 Describe la arquitectura **implementada hoy** y la planificada. El razonamiento completo (alternativas, riesgos, flujo de datos y estrategia de concurrencia) está en [PHASE0.md](PHASE0.md) §4–§9. Las decisiones cerradas están en [docs/adr/](adr/).
 
-_Última actualización: 2026-12-13 (fin de la tarea 2.1)._
+_Última actualización: 2026-12-13 (fin de la tarea 2.2)._
 
 ## Visión general
 
@@ -37,7 +37,9 @@ Hexagonal ligera en tres capas:
 | `VERSION` (constante desde `Cargo.toml`) | ✅ Implementado y usado por `ping` |
 | `paths`: `data_dir()` y `logs_dir()` (`%LOCALAPPDATA%\SystemPulse`) | ✅ Tarea 1.8. Devuelven `Option` en lugar de hacer `panic` si falta `LOCALAPPDATA` |
 | `model`: `Snapshot`, `CpuMetrics`, `MemoryMetrics`, `DiskMetrics` (+ `DiskKind`), `NetworkMetrics`, `ProcessMetrics`, `StaticInfo` | ✅ Tarea 2.1. `Serialize` + `TS`; JSON en `camelCase`; `Option` = no disponible (`null`), nunca 0; unidades base (bytes, B/s, MHz, %). Cada recolector (2.3–2.7) puede ajustar su struct |
-| `collect`, `engine`, `store`, `config`, `error` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
+| `collect`: `trait Collector`, `SampleContext`, `rate_per_sec` | ✅ Tarea 2.2. Contrato de los recolectores; las implementaciones llegan en las tareas 2.3–2.7 |
+| `error`: `CollectError` (`Os`, `Unavailable`) | ✅ Tarea 2.2. `Err` solo si no se produjo nada; los fallos parciales son campos `None` |
+| `engine`, `store`, `config` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
 | `analysis` | ⏳ v0.2+ |
 
 ### `src-tauri`
@@ -92,7 +94,7 @@ systempulse/
 ├─ rust-toolchain.toml     # stable + rustfmt + clippy
 ├─ rustfmt.toml, deny.toml
 ├─ .cargo/config.toml     # variables de ts-rs (carpeta de salida, u64 como number)
-├─ crates/systempulse-core/src/{lib.rs, paths.rs, model/}
+├─ crates/systempulse-core/src/{lib.rs, paths.rs, error.rs, model/, collect/}
 ├─ src-tauri/
 │  ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/, icons/
 │  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
@@ -113,6 +115,7 @@ La estructura objetivo completa está en PHASE0 §6.
 | --- | --- | --- |
 | `tauri` 2.13, `tauri-build` 2.8 | src-tauri | Shell de escritorio e IPC (stack acordado) |
 | `systempulse-core` (ruta) | src-tauri | Núcleo propio |
+| `thiserror` 2 | systempulse-core | Errores tipados (`CollectError`) sin `Box<dyn Error>` (tarea 2.2). Ya estaba en el árbol |
 | `serde` 1 (`derive`), `ts-rs` 12 | systempulse-core | Serialización a JSON para el IPC y generación de los tipos TS (tarea 2.1). `serde_json` solo en pruebas |
 | `tracing` 0.1, `tracing-subscriber` 0.3, `tracing-appender` 0.2 | src-tauri | Logs estructurados, filtro por nivel, archivo rotativo sin bloquear (tarea 1.8). `tracing-subscriber` también recoge los logs de Tauri (crate `log`) |
 | Angular 22, RxJS, tslib | frontend | Stack acordado |

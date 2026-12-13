@@ -60,6 +60,12 @@ jobs:
       - run: cargo fmt --all --check
       # --locked: falla si Cargo.lock no esta al dia con los Cargo.toml.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Documentacion de la API (tarea 2.2): falla con enlaces rotos o rustdoc mal
+      # escrito. Los ejemplos de la documentacion se ejecutan en `cargo test`.
+      - name: Build API docs (rustdoc)
+        run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
       # Ademas de probar, `cargo test` regenera los tipos TS con ts-rs (tarea 2.1).
       - run: cargo test --workspace --locked
       # Si un struct cambio y nadie regenero los tipos, aqui aparecen cambios o

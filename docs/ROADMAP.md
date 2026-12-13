@@ -48,8 +48,8 @@ Notas de la fase:
 
 | ID | Tarea | Estado |
 | --- | --- | --- |
-| 2.1 | Modelos de dominio + generación de tipos TS con `ts-rs` | ✅ rama `feat/domain-models` (PR pendiente) |
-| 2.2 | Trait `Collector`, `SampleContext` y errores con `thiserror` | ⏳ |
+| 2.1 | Modelos de dominio + generación de tipos TS con `ts-rs` | ✅ [PR #7](https://github.com/Junix1717/systempulse/pull/7), `a3b9021` |
+| 2.2 | Trait `Collector`, `SampleContext` y errores con `thiserror` | ✅ rama `feat/collector-trait` (PR pendiente) |
 | 2.3 | Recolector de CPU (sysinfo) + frecuencia efectiva (PDH) | ⏳ |
 | 2.4 | Recolector de memoria (sysinfo + `GetPerformanceInfo`) | ⏳ |
 | 2.5 | Recolector de discos (capacidad + E/S como tasa) | ⏳ |

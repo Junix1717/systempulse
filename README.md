@@ -72,6 +72,7 @@ Checks de calidad (los mismos que ejecuta el CI en cada PR):
 ```powershell
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+$env:RUSTDOCFLAGS='-D warnings'; cargo doc --workspace --no-deps
 cargo test --workspace
 cargo deny check          # requiere: cargo install cargo-deny --locked
 npm run lint
