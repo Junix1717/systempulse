@@ -8,6 +8,8 @@
 #[cfg(windows)]
 mod cpu;
 #[cfg(windows)]
+mod disk;
+#[cfg(windows)]
 mod memory;
 #[cfg(windows)]
 mod pdh;
@@ -23,6 +25,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(windows)]
 pub use cpu::CpuCollector;
+#[cfg(windows)]
+pub use disk::DiskCollector;
 #[cfg(windows)]
 pub use memory::MemoryCollector;
 #[cfg(windows)]

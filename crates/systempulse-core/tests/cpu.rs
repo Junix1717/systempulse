@@ -21,10 +21,32 @@ fn cpu_collector_reads_real_metrics() {
     let total = metrics.total_pct.expect("uso total");
     assert!((0.0..=100.0).contains(&total), "uso total {total}");
 
-    assert_eq!(metrics.per_core_pct.len(), logical_processors());
-    for (cpu, pct) in metrics.per_core_pct.iter().enumerate() {
-        let pct = pct.unwrap_or_else(|| panic!("sin uso para la CPU {cpu}"));
-        assert!((0.0..=100.0).contains(&pct), "CPU {cpu}: {pct}");
+    // PDH puede marcar como no válida la muestra de un núcleo de forma
+    // transitoria (visto una vez en 2026-12-13, con la CPU en reposo); el
+    // recolector la da como `None`, según la convención. Se exige que cada
+    // núcleo tenga un valor válido en al menos una de tres muestras seguidas.
+    let mut samples = vec![metrics.per_core_pct.clone()];
+    for _ in 0..2 {
+        thread::sleep(Duration::from_millis(500));
+        samples.push(
+            collector
+                .collect(&SampleContext::now())
+                .unwrap()
+                .per_core_pct,
+        );
+    }
+    for per_core in &samples {
+        assert_eq!(per_core.len(), logical_processors(), "{samples:?}");
+    }
+    for cpu in 0..logical_processors() {
+        let values: Vec<f32> = samples.iter().filter_map(|s| s[cpu]).collect();
+        assert!(
+            !values.is_empty(),
+            "sin uso para la CPU {cpu} en 3 muestras: {samples:?}"
+        );
+        for pct in values {
+            assert!((0.0..=100.0).contains(&pct), "CPU {cpu}: {pct}");
+        }
     }
 
     let effective = metrics.effective_freq_mhz.expect("frecuencia efectiva");

@@ -124,13 +124,28 @@ Notas:
 - **Sin comparación visual con el Administrador de tareas:** las fuentes de referencia son las mismas cantidades del sistema que él muestra (PDH y WMI), y la comparación es automática. Queda pendiente un vistazo manual opcional, que no bloquea la tarea.
 ### Almacenamiento (RF-04)
 
-| Métrica | Definición propuesta | Fuente propuesta | Referencia para comparar |
-| --- | --- | --- | --- |
-| Unidades | Volúmenes montados con letra, etiqueta, sistema de archivos y tipo (SSD, HDD o extraíble) | `sysinfo` `Disks` | Explorador de archivos |
-| Capacidad, usado y libre (bytes) | Del volumen | `sysinfo` `Disks` | Propiedades de la unidad |
-| Lectura y escritura (B/s) | Tasa de E/S. Pendiente de decidir si es por volumen o por disco físico | `sysinfo` `Disk::usage()` o PDH `PhysicalDisk` | Administrador de tareas → Disco, o Monitor de recursos |
+Definiciones **confirmadas en la tarea 2.5** (`systempulse_core::collect::DiskCollector`, sobre `sysinfo` `Disks`). Validadas en el equipo de desarrollo (un SSD NVMe de 512 GB, volumen C:, Windows 11 Home 26300); no se generalizan a otros equipos.
 
-Las unidades extraíbles y de red aparecen y desaparecen: la lista se reconstruye en cada muestra, sin errores. En el equipo de desarrollo se probará con un pendrive USB.
+| Métrica | Definición | Fuente | Referencia para comparar |
+| --- | --- | --- | --- |
+| Unidades | Volúmenes **fijos o extraíbles con punto de montaje**, con `id` (= punto de montaje sin la barra final, `C:`), etiqueta y sistema de archivos. Sin unidades de red ni particiones sin letra (recuperación, EFI) | `FindFirstVolumeW`, `GetVolumePathNamesForVolumeNameW`, `GetDriveTypeW`, `GetVolumeInformationW` | Explorador de archivos |
+| Tipo | `removable` si la unidad es extraíble (manda sobre la tecnología); si no, `ssd` o `hdd` según la *seek penalty* del dispositivo; `unknown` si no se sabe | `GetDriveTypeW` + `IOCTL_STORAGE_QUERY_PROPERTY` | Administrador de tareas → Disco («SSD (NVMe)») |
+| Capacidad y libre (bytes) | Del volumen. Libre = disponible para el usuario actual (respeta cuotas, como el Explorador). `null` si no se pudo leer | `GetDiskFreeSpaceExW` | Propiedades de la unidad; WMI `Win32_LogicalDisk` |
+| Lectura y escritura (B/s) | Tasa **por volumen** en el último intervalo, a partir de los bytes acumulados. `null` en la primera muestra de un volumen o si el contador retrocede | `IOCTL_DISK_PERFORMANCE` (sin administrador) → `rate_per_sec` | PDH `LogicalDisk(<letra>)\Disk Read/Write Bytes/sec` |
+
+**Decisión: E/S por volumen, no por disco físico.** El modelo es por volumen (letra), y el Administrador de tareas muestra discos físicos («Disco 0 (C:)»). Con un volumen por disco, como en este equipo, coinciden. Con varios volúmenes en un disco, la suma de los volúmenes es la del disco físico. Si la vista de la Fase 3 necesita el disco físico, se puede añadir con PDH `PhysicalDisk`.
+
+**Validación automática** (`scripts/disk-compare.ps1` y la prueba de integración; detalle en [TESTING.md](TESTING.md)):
+
+| Comprobación | Resultado |
+| --- | --- |
+| Escritura de 1 GB en `%TEMP%` (criterio de aceptación de la 2.5) | Aparece en C: y solo en C:: 1033 MB según SystemPulse |
+| Total escrito frente a PDH `LogicalDisk(C:)` | 1033 frente a 1012 MB (2,1 %) |
+| Segundo a segundo, `IOCTL_DISK_PERFORMANCE` frente a PDH (medición previa) | < 1 % en cada segundo |
+| Capacidad frente a WMI | Idéntica |
+| Libre frente a WMI | 0,1 MB |
+
+Las unidades extraíbles aparecen y desaparecen: la lista se reconstruye en cada muestra, sin errores. Un volumen nuevo empieza sin tasas y uno que se quita deja de listarse y se olvida su estado (probado con lecturas simuladas en pruebas unitarias). **Pendiente:** la prueba con un pendrive USB real, que se hará junto con las demás pruebas manuales antes de cerrar la Fase 2.
 
 ### Red (RF-05)
 

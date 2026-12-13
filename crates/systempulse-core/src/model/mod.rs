@@ -67,9 +67,10 @@ mod tests {
                 id: "C:".to_owned(),
                 mount_point: r"C:\".to_owned(),
                 label: String::new(),
+                file_system: "NTFS".to_owned(),
                 kind: DiskKind::Ssd,
-                total_bytes: 512_000_000_000,
-                available_bytes: 200_000_000_000,
+                total_bytes: Some(512_000_000_000),
+                available_bytes: None,
                 read_bps: None,
                 write_bps: Some(1_048_576.0),
             }],
@@ -107,6 +108,7 @@ mod tests {
         assert_eq!(value["cpu"]["perCorePct"], json!([10.0, null]));
         assert_eq!(value["memory"]["pagefileUsedBytes"], Value::Null);
         assert_eq!(value["disks"][0]["readBps"], Value::Null);
+        assert_eq!(value["disks"][0]["availableBytes"], Value::Null);
         assert_eq!(value["processes"], Value::Null);
     }
 

@@ -80,16 +80,18 @@ thiserror = "2.0.21"
 
 # Recolectores de metricas (tarea 2.3, PHASE0 §3).
 # - sysinfo: modelo de CPU, nucleos fisicos, version de Windows, hostname y RAM total;
-#   en las tareas 2.4-2.7, memoria, discos, red y procesos. Solo la feature `system`
-#   (sin `multithread`, que arrastra rayon, ni disk/network/gpu/component/user hasta
-#   que hagan falta). MIT. Exige Rust 1.95.
+#   en las tareas 2.5-2.7, discos, red y procesos (la memoria no: su "swap" no es el
+#   archivo de paginacion). Features `system` y `disk` (tarea 2.5: volumenes, capacidad,
+#   tipo y E/S por volumen; evita reescribir ~200 lineas de FFI con `unsafe`). Sin
+#   `multithread`, que arrastra rayon, ni network/gpu/component/user hasta que hagan
+#   falta. MIT. Exige Rust 1.95.
 # - windows: PDH para lo que sysinfo no da igual que el Administrador de tareas
 #   (`% Processor Time`, frecuencias), `CallNtPowerInformation` para la frecuencia
 #   base por nucleo, y `GetPerformanceInfo` + `EnumPageFilesW` (ProcessStatus) para
 #   la memoria: el "swap" de sysinfo no es el archivo de paginacion (tarea 2.4).
 #   Misma version y mismas features que ya activa sysinfo, asi que no se compila
 #   nada nuevo.
-sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["disk", "system"] }
 windows = { version = "0.62.2", features = [
   "Win32_System_Performance",
   "Win32_System_Power",
