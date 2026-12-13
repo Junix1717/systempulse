@@ -84,13 +84,16 @@ thiserror = "2.0.21"
 #   (sin `multithread`, que arrastra rayon, ni disk/network/gpu/component/user hasta
 #   que hagan falta). MIT. Exige Rust 1.95.
 # - windows: PDH para lo que sysinfo no da igual que el Administrador de tareas
-#   (`% Processor Utility`, frecuencia efectiva) y `CallNtPowerInformation` para la
-#   frecuencia base por nucleo. Misma version y mismas features que ya activa sysinfo,
-#   asi que no se compila nada nuevo.
+#   (`% Processor Time`, frecuencias), `CallNtPowerInformation` para la frecuencia
+#   base por nucleo, y `GetPerformanceInfo` + `EnumPageFilesW` (ProcessStatus) para
+#   la memoria: el "swap" de sysinfo no es el archivo de paginacion (tarea 2.4).
+#   Misma version y mismas features que ya activa sysinfo, asi que no se compila
+#   nada nuevo.
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 windows = { version = "0.62.2", features = [
   "Win32_System_Performance",
   "Win32_System_Power",
+  "Win32_System_ProcessStatus",
   "Win32_System_Threading",
 ] }
 tauri-build = "2.8.1"

@@ -2,6 +2,9 @@
 
 /**
  * Memoria física, memoria comprometida y archivo de paginación (RF-03), en bytes.
+ *
+ * Definiciones y comparación con el Administrador de tareas en
+ * `docs/REQUIREMENTS.md`.
  */
 export type MemoryMetrics = { 
 /**
@@ -9,11 +12,12 @@ export type MemoryMetrics = {
  */
 totalBytes: number, 
 /**
- * Memoria que se puede asignar sin paginar (incluye la lista *standby*).
+ * Memoria que se puede asignar sin paginar: listas *standby*, libre y a cero.
  */
 availableBytes: number, 
 /**
- * Total menos disponible.
+ * Total menos disponible. Incluye la lista *modificada*, que el
+ * Administrador de tareas no cuenta en «En uso» (suele ser < 1 % de la RAM).
  */
 usedBytes: number, 
 /**
@@ -25,10 +29,12 @@ commitUsedBytes: number,
  */
 commitLimitBytes: number, 
 /**
- * Parte usada del archivo de paginación.
+ * Parte usada de los archivos de paginación (suma de todos). None si
+ * no se pudo leer; 0 si no hay archivo de paginación.
  */
-pagefileUsedBytes: number, 
+pagefileUsedBytes: number | null, 
 /**
- * Tamaño actual del archivo de paginación.
+ * Tamaño actual de los archivos de paginación (suma de todos; puede
+ * crecer hasta el máximo configurado). None si no se pudo leer.
  */
-pagefileTotalBytes: number, };
+pagefileTotalBytes: number | null, };

@@ -96,17 +96,32 @@ Notas:
 - El recolector toma una primera muestra de PDH al crearse, así que su primera llamada ya tiene valores.
 ### Memoria (RF-03)
 
-| Métrica | Definición propuesta | Fuente propuesta | Referencia para comparar |
+Definiciones **confirmadas en la tarea 2.4** (`systempulse_core::collect::MemoryCollector`). Validadas en el equipo de desarrollo (i7-1255U, 16 GB, Windows 11 Home 26300); no se generalizan a otros equipos.
+
+| Métrica | Definición | Fuente | Referencia para comparar |
 | --- | --- | --- | --- |
-| Total (bytes) | Memoria física utilizable por Windows | `sysinfo` | «En uso» + «Disponible» del Administrador de tareas |
-| Disponible (bytes) | Memoria que se puede asignar sin paginar (incluye la lista *standby*) | `sysinfo` | «Disponible» |
-| Usada (bytes) | Total − disponible | Calculada | «En uso». Puede diferir un poco: se medirá la diferencia en la tarea 2.4 |
-| Uso (%) | Usada / total × 100 | Calculada | Porcentaje de la gráfica de memoria |
-| Commit (bytes) | Memoria virtual comprometida, usada y límite | `GetPerformanceInfo` | «Confirmada» (por ejemplo, 9,1/18,6 GB) |
-| Archivo de paginación (bytes) | Tamaño usado y total del pagefile | `sysinfo` (lo llama *swap*) | Configuración de memoria virtual |
+| Total (bytes) | Memoria física utilizable por Windows (15,73 GB de 16 GB instalados: el resto lo reserva el hardware) | `GetPerformanceInfo` → `PhysicalTotal` | Administrador de tareas: «En uso» + «Disponible» |
+| Disponible (bytes) | Memoria que se puede asignar sin paginar: listas *standby*, libre y a cero | `GetPerformanceInfo` → `PhysicalAvailable` | «Disponible» |
+| Usada (bytes) | Total − disponible | Calculada | «En uso», con una diferencia conocida: ver nota |
+| Uso (%) | Usada / total × 100 | Calculada en la UI | Porcentaje de la gráfica de memoria |
+| Memoria comprometida, usada y límite (bytes) | *Commit charge* y su límite (RAM + archivos de paginación) | `GetPerformanceInfo` → `CommitTotal`, `CommitLimit` | «Confirmada» (por ejemplo, 17,2/24,7 GB) |
+| Archivo de paginación, usado y tamaño (bytes) | Suma de todos los archivos de paginación. `null` si no se pudo leer; 0 si no hay ninguno | `EnumPageFilesW` | Configuración de memoria virtual; WMI `Win32_PageFileUsage` |
 
-Nota: el *swap* de `sysinfo` en Windows es el pagefile y **no** equivale a la memoria comprometida. Por eso el commit sale de `GetPerformanceInfo`.
+**Por qué no `sysinfo`:** su *swap* en Windows es `CommitTotal − PhysicalTotal`, es decir, memoria comprometida que no cabe en la RAM, **no** el uso del archivo de paginación. En el equipo de desarrollo daba 1,54/9,00 GB, frente a 0,11/9,00 GB reales (`EnumPageFilesW` y WMI coinciden). Total y disponible serían los mismos (sysinfo usa `GlobalMemoryStatusEx`), pero `GetPerformanceInfo` los da en la misma llamada que el commit.
 
+**Validación automática** (`scripts/memory-compare.ps1`, 10 rondas; detalle en [TESTING.md](TESTING.md)):
+
+| Métrica | Referencia independiente | Diferencia máxima |
+| --- | --- | --- |
+| Total | WMI `Win32_ComputerSystem.TotalPhysicalMemory` | 0 |
+| Disponible | PDH `\Memory\Available Bytes` | 46 MB (el sistema cambia entre las dos lecturas) |
+| Comprometida | PDH `\Memory\Committed Bytes` | 46 MB (ídem) |
+| Límite de commit | PDH `\Memory\Commit Limit` | 0 |
+| Paginación usada / tamaño | WMI `Win32_PageFileUsage` | 0,4 MB / 0 |
+
+Notas:
+- **«En uso» del Administrador de tareas:** su barra de composición separa «En uso», «Modificada», «En espera» y «Libre», así que su «En uso» no cuenta la lista *modificada* (páginas que hay que escribir a disco antes de reutilizarlas). `used_bytes` sí la incluye, porque esas páginas tampoco están disponibles. En este equipo la lista modificada ronda los 70 MB (< 0,5 % de la RAM), dentro del redondeo a 0,1 GB del Administrador de tareas. Si alguna vez importa, se puede añadir como campo aparte con PDH `\Memory\Modified Page List Bytes`.
+- **Sin comparación visual con el Administrador de tareas:** las fuentes de referencia son las mismas cantidades del sistema que él muestra (PDH y WMI), y la comparación es automática. Queda pendiente un vistazo manual opcional, que no bloquea la tarea.
 ### Almacenamiento (RF-04)
 
 | Métrica | Definición propuesta | Fuente propuesta | Referencia para comparar |

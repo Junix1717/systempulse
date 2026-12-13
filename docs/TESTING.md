@@ -51,6 +51,9 @@ npm run build
 | `every_logical_processor_has_a_positive_base`, `base_does_not_change_between_reads` | `crates/systempulse-core/src/collect/power.rs` | Base por núcleo con `CallNtPowerInformation`: un valor por procesador lógico y estable entre lecturas |
 | `processor_number_parses_group_and_index`, `totals_are_not_processors`, `processors_are_sorted_numerically_not_as_text`, `processors_of_a_second_group_come_after_the_first`, `usage_is_clamped_to_0_100`, `mhz_are_rounded_and_validated`, `usage_reads_processor_time_like_task_manager`, `missing_optional_counter_is_none_not_an_error`, `mean_base_of_a_hybrid_cpu`, `a_failing_field_is_reported_once` | `crates/systempulse-core/src/collect/cpu.rs` | Orden numérico de las instancias de PDH (`0,10` después de `0,2`), recorte a 0–100, validación de MHz (0 o negativo = `None`), uso con `% Processor Time`, contador de frecuencia inexistente = `None` (no error), media de bases de una CPU híbrida y un solo `warn!` por campo que falla |
 | `cpu_collector_reads_real_metrics`, `consecutive_samples_keep_producing_values`, `static_info_describes_this_machine` | `crates/systempulse-core/tests/cpu.rs` (integración) | Criterio de la 2.3 con datos **reales**: uso en 0–100, un valor por procesador lógico (= `available_parallelism`), frecuencias efectiva y nominal > 0, nominal ≤ base, físicos ≤ lógicos, base = mayor base por núcleo |
+| `performance_info_is_consistent`, `page_files_fit_inside_the_commit_limit`, `pages_are_converted_to_bytes_without_overflow` | `crates/systempulse-core/src/collect/psapi.rs` | `GetPerformanceInfo` y `EnumPageFilesW` reales: página de 4 KiB, disponible ≤ total, commit ≤ límite, límite ≥ RAM, paginación dentro del límite; conversión de páginas a bytes sin desbordamiento |
+| `collects_consistent_values` | `crates/systempulse-core/src/collect/memory.rs` | Usada + disponible = total, commit ≤ límite, paginación usada ≤ tamaño |
+| `memory_matches_an_independent_windows_api`, `memory_invariants_hold_over_several_samples` | `crates/systempulse-core/tests/memory.rs` (integración) | Criterio de la 2.4 con datos **reales**: total idéntico al de `GlobalMemoryStatusEx` (vía sysinfo, otra API), disponible a ±256 MB; invariantes en 3 muestras seguidas |
 
 **Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 
@@ -126,6 +129,8 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 | `cargo run -p systempulse-core --example cpu_probe -- 30` | Lo que mide el recolector real, una vez por segundo: uso, velocidad nominal, efectiva (estimada) y uso por núcleo |
 | `scripts/cpu-load.ps1` | Carga estable: un proceso con N hilos en bucle en una ventana **visible**, que termina sola. Los `Start-Job` corren en procesos ocultos que Windows rebaja: su carga se caía a los ~28 s |
 | `scripts/cpu-compare.ps1` | Todos los contadores candidatos de la misma muestra PDH, con contador `[ss/total s]`, fase de estabilización, avisos visuales y sonoros para las capturas, y CSV |
+| `cargo run -p systempulse-core --example memory_probe -- 5` | Lo que mide el recolector de memoria; con `--raw`, una línea `clave=bytes` para scripts |
+| `scripts/memory-compare.ps1` | Comparación **automática** de la memoria con PDH y WMI, con tolerancias; sale con código 1 si alguna se supera |
 
 ### Procedimiento (CPU)
 
@@ -180,6 +185,31 @@ Comparación sincronizada (segundo anterior a la captura, que es el que muestra 
 **Conclusión (aplicada en la 2.3):** el uso pasa a `% Processor Time` y se conservan las dos frecuencias: la nominal, como la «Velocidad» del Administrador de tareas, y la efectiva estimada, como indicio de turbo y throttling. Durante la carga la estimada fue de media 1282 MHz, por debajo de la base, por el límite de potencia del portátil. La nominal no lo refleja.
 
 **Pendiente de validar:** el uso por procesador lógico frente a la vista «Procesadores lógicos», y la frecuencia efectiva frente a una herramienta externa (HWiNFO o similar, no instalada).
+### Memoria (tarea 2.4): comparación automática
+
+Sin intervención manual: el script lee el recolector (`memory_probe --raw`) y, justo después, fuentes independientes del sistema, que son las mismas cantidades que muestra el Administrador de tareas.
+
+```powershell
+cargo build -p systempulse-core --example memory_probe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\memory-compare.ps1 -Rounds 10
+```
+
+Resultado del 2026-12-13 (i7-1255U, 16 GB, Windows 11 Home 26300; 10 rondas, todas dentro de tolerancia):
+
+| Métrica | Referencia | Tolerancia | Diferencia máxima |
+| --- | --- | --- | --- |
+| Total | WMI `Win32_ComputerSystem.TotalPhysicalMemory` | 1 MB | 0 |
+| Disponible | PDH `\Memory\Available Bytes` | 256 MB | 46,3 MB |
+| Comprometida | PDH `\Memory\Committed Bytes` | 256 MB | 46,3 MB |
+| Límite de commit | PDH `\Memory\Commit Limit` | 1 MB | 0 |
+| Paginación usada | WMI `Win32_PageFileUsage.CurrentUsage` | 64 MB | 0,4 MB |
+| Paginación, tamaño | WMI `Win32_PageFileUsage.AllocatedBaseSize` | 1 MB | 0 |
+| Usada frente a «En uso» (sin la lista modificada) | Calculada | Informativa | 88 MB |
+
+- Las diferencias de disponible y comprometida cambian de signo entre rondas: es actividad real del sistema entre dos lecturas separadas por milisegundos, no un sesgo.
+- La primera versión del script daba ~150 MB en la primera ronda: la primera llamada a `Get-Counter` y a CIM carga módulos entre las dos lecturas. El script hace ahora un calentamiento.
+- La diferencia con «En uso» es la lista modificada más ese ruido (ver `docs/REQUIREMENTS.md`).
+- **Hallazgo:** el *swap* de sysinfo daba 1,54 GB usados de paginación frente a 0,11 GB reales. Por eso el recolector no lo usa.
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.

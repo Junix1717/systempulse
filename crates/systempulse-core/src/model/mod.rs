@@ -60,8 +60,8 @@ mod tests {
                 used_bytes: 8 * 1024 * 1024 * 1024,
                 commit_used_bytes: 9_000_000_000,
                 commit_limit_bytes: 18_000_000_000,
-                pagefile_used_bytes: 100_000_000,
-                pagefile_total_bytes: 2_000_000_000,
+                pagefile_used_bytes: None,
+                pagefile_total_bytes: Some(2_000_000_000),
             },
             disks: vec![DiskMetrics {
                 id: "C:".to_owned(),
@@ -105,6 +105,7 @@ mod tests {
         assert_eq!(value["cpu"]["nominalFreqMhz"], Value::Null);
         assert_eq!(value["cpu"]["effectiveFreqMhz"], Value::Null);
         assert_eq!(value["cpu"]["perCorePct"], json!([10.0, null]));
+        assert_eq!(value["memory"]["pagefileUsedBytes"], Value::Null);
         assert_eq!(value["disks"][0]["readBps"], Value::Null);
         assert_eq!(value["processes"], Value::Null);
     }
