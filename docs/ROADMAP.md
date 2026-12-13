@@ -9,7 +9,7 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | Fase | Versión | Estado |
 | --- | --- | --- |
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
-| 1 — Configuración del entorno | MVP | 🔄 8 de 10 tareas |
+| 1 — Configuración del entorno | MVP | 🔄 9 de 10 tareas |
 | 2 — Motor de recopilación | MVP | ⏳ |
 | 3 — Interfaz y tiempo real | MVP | ⏳ |
 | 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
@@ -32,8 +32,8 @@ Alcance del MVP: [ADR 0003](adr/0003-alcance-mvp.md).
 | 1.5 | Herramientas de calidad | ✅ | `7dbfcc8` |
 | 1.6 | CI en GitHub Actions (`windows-latest`) | ✅ | [PR #1](https://github.com/Junix1717/systempulse/pull/1) · `4f319f5` |
 | 1.7 | Comando `ping` y `Channel` con un contador real del backend | ✅ | [PR #3](https://github.com/Junix1717/systempulse/pull/3), `7a0d0af` |
-| 1.8 | Logs con `tracing` a archivo rotativo | ✅ | rama `feat/logging` (PR pendiente) |
-| 1.9 | Primera versión de README, docs/\* y CHANGELOG | 🔄 | Hechos: ROADMAP (PR #2), ARCHITECTURE y TESTING (PR #3). Faltan: README, CHANGELOG, REQUIREMENTS (DATABASE en la 4.1) |
+| 1.8 | Logs con `tracing` a archivo rotativo | ✅ | [PR #4](https://github.com/Junix1717/systempulse/pull/4), `8cc9eb8` |
+| 1.9 | Primera versión de README, docs/\* y CHANGELOG | ✅ | rama `docs/initial-docs` (PR pendiente). Los 8 archivos existen; DATABASE es provisional hasta la 4.1 |
 | 1.10 | Línea base de consumo de la app vacía | ⏳ | — |
 
 Notas de la fase:
