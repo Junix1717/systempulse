@@ -18,7 +18,7 @@ _Actualizado: 2026-12-13._
 | --- | --- | --- |
 | 2.1 Modelos de dominio + tipos TS con `ts-rs` | ✅ | PR #7 (`a3b9021`) |
 | 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ✅ | PR #8 (`7a6371f`) |
-| 2.3 Recolector de CPU (sysinfo + PDH) | 🔄 implementado, **sin commit**; falta la comparación bajo carga | rama `feat/cpu-collector` |
+| 2.3 Recolector de CPU (sysinfo + PDH) | 🔄 implementado (commit WIP `2ed9e0f`, sin push); falta la comparación bajo carga | rama `feat/cpu-collector` |
 | 2.4 Recolector de memoria | ⏳ | |
 | 2.5 Recolector de discos | ⏳ | |
 | 2.6 Recolector de red | ⏳ | |
@@ -29,7 +29,7 @@ _Actualizado: 2026-12-13._
 
 **Al retomar, en este orden:**
 
-0. **Tarea 2.3 a medias (2026-12-13):** el recolector está implementado y los checks pasan, pero los cambios **no tienen commit** (siguen en el árbol de trabajo de `feat/cpu-collector`). Falta la comparación con el Administrador de tareas **bajo carga**: hallazgos, limitación (Computer Use no puede capturar el Administrador de tareas, que corre elevado) y procedimiento para retomarla en [docs/TESTING.md](docs/TESTING.md), sección «Comparación de la 2.3 bajo carga: pendiente». No cambiar las fórmulas ni cerrar la 2.3 sin presentar antes los resultados al usuario.
+0. **Tarea 2.3 a medias (2026-12-13):** el recolector está implementado y los checks pasan, y está en un commit de trabajo en curso (`2ed9e0f`) en la rama local `feat/cpu-collector`, **sin push ni PR**. Falta la comparación con el Administrador de tareas **bajo carga**: hallazgos, limitación (Computer Use no puede capturar el Administrador de tareas, que corre elevado) y procedimiento para retomarla en [docs/TESTING.md](docs/TESTING.md), sección «Comparación de la 2.3 bajo carga: pendiente». No cambiar las fórmulas ni cerrar la 2.3 sin presentar antes los resultados al usuario.
 
 1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
 2. Seguir con la primera tarea ⏳ de la tabla. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas.
