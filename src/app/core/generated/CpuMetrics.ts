@@ -5,15 +5,17 @@
  */
 export type CpuMetrics = { 
 /**
- * Uso total de todos los procesadores lógicos, de 0 a 100.
+ * Uso total de todos los procesadores lógicos, de 0 a 100, como en el
+ * Administrador de tareas (`% Processor Utility`).
  */
 totalPct: number | null, 
 /**
- * Uso de cada procesador lógico, de 0 a 100, en el orden del sistema.
+ * Uso de cada procesador lógico, de 0 a 100, ordenado por número de
+ * procesador (CPU 0, CPU 1…). Vacío si no está disponible.
  */
 perCorePct: Array<number | null>, 
 /**
- * Frecuencia efectiva en MHz (`% Processor Performance` × frecuencia base).
+ * Frecuencia efectiva media en MHz (`% Processor Performance` × media de las bases por núcleo).
  * Puede superar la frecuencia base con turbo. Es solo un indicio de throttling,
  * nunca una medida térmica.
  */

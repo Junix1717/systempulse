@@ -4,17 +4,34 @@
  * Datos del equipo que no cambian mientras la app está abierta.
  *
  * Se piden una sola vez (`get_static_info`) en lugar de viajar en cada snapshot.
+ * Se obtienen con [`collect::static_info`](crate::collect::static_info).
  */
 export type StaticInfo = { 
 /**
  * Modelo del procesador, por ejemplo `12th Gen Intel(R) Core(TM) i7-1255U`.
  */
-cpuModel: string, physicalCores: number, logicalCores: number, 
+cpuModel: string, 
 /**
- * Frecuencia base en MHz.
+ * Núcleos físicos.
  */
-baseFreqMhz: number, 
+physicalCores: number | null, 
+/**
+ * Procesadores lógicos (hilos), en el mismo orden que
+ * [`CpuMetrics::per_core_pct`](crate::model::CpuMetrics::per_core_pct).
+ */
+logicalCores: number, 
+/**
+ * Frecuencia base en MHz: la mayor de [`Self::per_core_base_mhz`], que es la
+ * que el Administrador de tareas muestra como «velocidad base».
+ */
+baseFreqMhz: number | null, 
+/**
+ * Frecuencia base de cada procesador lógico, en MHz y en el mismo orden que
+ * `per_core_pct`. En CPU híbridas distingue los núcleos de rendimiento (P,
+ * base mayor) de los de eficiencia (E). Vacío si no está disponible.
+ */
+perCoreBaseMhz: Array<number>, 
 /**
  * Versión de Windows, por ejemplo `Windows 11 Home 26300`.
  */
-osVersion: string, hostname: string, totalMemoryBytes: number, };
+osVersion: string | null, hostname: string | null, totalMemoryBytes: number, };

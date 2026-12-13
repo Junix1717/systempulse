@@ -4,11 +4,26 @@
 //! implementa [`Collector`]. El sampler (tarea 2.8) es el único dueño de todos
 //! ellos y los llama una vez por ciclo con el mismo [`SampleContext`].
 
+// Los recolectores leen APIs de Windows (PDH): solo se compilan ahí.
+#[cfg(windows)]
+mod cpu;
+#[cfg(windows)]
+mod pdh;
+#[cfg(windows)]
+mod power;
 mod rate;
+#[cfg(windows)]
+mod static_info;
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+#[cfg(windows)]
+pub use cpu::CpuCollector;
+#[cfg(windows)]
+pub use power::processor_base_mhz;
 pub use rate::rate_per_sec;
+#[cfg(windows)]
+pub use static_info::static_info;
 
 use crate::error::CollectError;
 

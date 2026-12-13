@@ -13,7 +13,7 @@ Fuentes: [BRIEF.md](BRIEF.md) §3–§4 (requisitos del usuario) y [PHASE0.md](P
 | ID | Requisito | Versión | Viabilidad | Estado |
 | --- | --- | --- | --- | --- |
 | RF-01 | Dashboard general (Overview) | v0.1 | Alta | ⏳ Tarea 3.5 |
-| RF-02 | Monitoreo de CPU | v0.1 | Alta / parcial: sin temperatura | ⏳ Tareas 2.3 y 3.6 |
+| RF-02 | Monitoreo de CPU | v0.1 | Alta / parcial: sin temperatura | 🔄 Recolector hecho (2.3); vista en la 3.6 |
 | RF-03 | Monitoreo de memoria | v0.1 | Alta | ⏳ Tareas 2.4 y 3.6 |
 | RF-04 | Monitoreo de almacenamiento | v0.1 | Alta | ⏳ Tareas 2.5 y 3.6 |
 | RF-05 | Monitoreo de red | v0.1 | Alta | ⏳ Tareas 2.6 y 3.6 |
@@ -60,19 +60,33 @@ Convenciones para todas las métricas:
 
 ### CPU (RF-02)
 
-| Métrica | Definición propuesta | Fuente propuesta | Referencia para comparar |
+Definiciones **confirmadas en la tarea 2.3** (`systempulse_core::collect::CpuCollector` y `static_info`). Los contadores PDH son del objeto `Processor Information` y se añaden con `PdhAddEnglishCounterW`.
+
+| Métrica | Definición | Fuente | Referencia para comparar |
 | --- | --- | --- | --- |
-| Uso total (%) | Porcentaje de tiempo no ocioso de todos los procesadores lógicos durante el último intervalo | `sysinfo` | Administrador de tareas → Rendimiento → CPU, «Uso» |
-| Uso por núcleo (%) | Lo mismo para cada procesador lógico (12 en el equipo de desarrollo: 4 hilos de P-cores y 8 E-cores) | `sysinfo` | Ídem, vista «Procesadores lógicos» |
-| Frecuencia efectiva (MHz) | `% Processor Performance` × frecuencia base. Puede superar el 100 % con turbo | PDH `\Processor Information(_Total)\% Processor Performance` con `PdhAddEnglishCounterW` | «Velocidad» del Administrador de tareas |
-| Modelo, núcleos físicos y lógicos, frecuencia base | Datos estáticos del procesador | `sysinfo` | «Velocidad base», «Núcleos», «Procesadores lógicos» |
+| Uso total (%) | Tiempo no ocioso **escalado por la frecuencia real frente a la base**, recortado a 0–100 (lo mismo que hace el Administrador de tareas desde Windows 8) | PDH `(_Total)\% Processor Utility` | Administrador de tareas → Rendimiento → CPU, «Uso» |
+| Uso por núcleo (%) | Lo mismo para cada procesador lógico, ordenado por número de procesador (CPU 0…11) | PDH `(*)\% Processor Utility` | Ídem, vista «Procesadores lógicos» |
+| Frecuencia efectiva (MHz) | `% Processor Performance` (`_Total`) × **media** de las bases por núcleo (1366,7 MHz en este equipo). Supera la base con turbo | PDH `(_Total)\% Processor Performance` | «Velocidad» |
+| Frecuencia base (MHz) | La mayor de las bases por núcleo (en CPU híbridas, la de los P-cores) | `CallNtPowerInformation(ProcessorInformation)` → `MaxMhz` | «Velocidad base» |
+| Frecuencia base por núcleo (MHz) | Base de cada procesador lógico: distingue P-cores (1700 MHz) de E-cores (1200 MHz) en el equipo de desarrollo | Ídem | — |
+| Modelo, núcleos físicos y lógicos | Datos estáticos del procesador | `sysinfo` (CPUID y `GetLogicalProcessorInformationEx`) | «Núcleos», «Procesadores lógicos» |
 | Temperatura | No disponible (ver «Fuera de alcance») | — | — |
 
-Notas:
-- `sysinfo` devuelve en Windows la frecuencia **base**, no la actual (R3). Por eso la frecuencia efectiva sale de PDH.
-- La frecuencia efectiva solo puede presentarse como **indicio** de throttling, nunca como medida térmica.
-- En la CPU híbrida del equipo de desarrollo, P-cores y E-cores tienen frecuencias y cargas muy distintas. Si es posible distinguirlos se investigará en la tarea 2.3, sin prometerlo.
+**Por qué no `% Processor Time` (lo que usa `sysinfo`):** solo cuenta el tiempo no ocioso, sin tener en cuenta la frecuencia. En el equipo de desarrollo (2026-12-13, `Get-Counter`, muestras de 1 s):
 
+| Situación | `% Processor Time` | `% Processor Utility` | Diferencia máxima |
+| --- | --- | --- | --- |
+| En reposo (8 muestras) | 3,3–14,1 % | 3,4–13,6 % | 1,7 puntos |
+| 6 hilos en bucle (5 muestras) | 59,8–70,4 % | 49,4–67,5 % | 11,2 puntos |
+
+Con carga, `% Processor Time` incumpliría RNF-03 (±3 puntos frente al Administrador de tareas).
+
+Notas:
+- **Primera versión corregida tras compararla con el Administrador de tareas (2026-12-13):**
+  - La velocidad se calculaba con la base **mayor** (1700 MHz) y salía un ~25 % alta (2221 MHz frente a 1,37 GHz). `% Processor Performance (_Total)` es la media del rendimiento de cada procesador respecto a **su propia** base, así que hay que multiplicarlo por la **media** de las bases.
+  - La base por núcleo salía de PDH `Processor Frequency`, que **no es fija**: es la frecuencia nominal actual y Windows la baja a ratos (P-cores a 1457 MHz durante unos segundos, visto en reposo y con carga). Ahora sale de `MaxMhz`, que no cambia. El registro (`~MHz` = 2611 en todos) tampoco sirve.
+- La frecuencia efectiva solo puede presentarse como **indicio** de throttling, nunca como medida térmica.
+- El recolector toma una primera muestra de PDH al crearse, así que su primera llamada ya tiene valores.
 ### Memoria (RF-03)
 
 | Métrica | Definición propuesta | Fuente propuesta | Referencia para comparar |

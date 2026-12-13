@@ -1,6 +1,6 @@
 # Estrategia de pruebas de SystemPulse
 
-_Última actualización: 2026-12-13 (fin de la tarea 2.2)._
+_Última actualización: 2026-12-13 (tarea 2.3)._
 
 ## Principios
 
@@ -42,13 +42,17 @@ npm run build
 | `starting_a_new_ticker_stops_the_previous_one` | ídem | Un heartbeat nuevo detiene al anterior (evita la fuga de hilos) |
 | `snapshot_serializes_with_camel_case_keys`, `unavailable_values_are_null_not_zero_or_missing`, `disk_kind_serializes_as_lowercase_string`, `large_byte_counts_survive_as_exact_json_numbers` | `crates/systempulse-core/src/model/mod.rs` | El JSON que recibe el frontend: claves en `camelCase`, `None` como `null` (ni 0 ni campo omitido), `DiskKind` en minúsculas, `u64` como número exacto |
 | `export_bindings_*` (8, generadas por ts-rs) | `crates/systempulse-core/src/model/` | Escriben los tipos TS en `src/app/core/generated` |
-
-**Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 | `computes_bytes_per_second_from_the_real_elapsed_time`, `unchanged_counter_is_zero_not_none`, `first_reading_has_no_rate`, `counter_going_backwards_has_no_rate`, `zero_elapsed_time_has_no_rate`, `current_reading_before_previous_has_no_rate` | `crates/systempulse-core/src/collect/rate.rs` | `rate_per_sec`: tasa con el tiempo real; sin tráfico es 0 (dato), no `None`; casos sin dato: primera lectura, contador que retrocede, tiempo cero |
 | `collector_keeps_its_previous_reading_to_compute_rates`, `collector_error_is_returned_as_is` | `crates/systempulse-core/src/collect/mod.rs` | Un recolector **falso** (`#[cfg(test)]`) usa el contrato `Collector` para guardar su lectura anterior y calcular tasas |
 | `unix_millis_counts_from_the_epoch`, `unix_millis_before_the_epoch_is_zero`, `sample_context_now_is_after_2026` | ídem | Marca de tiempo del `SampleContext`; un reloj anterior a 1970 da 0, sin `panic` |
 | `os_error_shows_the_code_in_hexadecimal`, `unavailable_error_explains_what_and_why`, `collect_error_is_a_standard_error` | `crates/systempulse-core/src/error.rs` | Mensajes de `CollectError`; implementa `Error + Send + Sync` |
 | Doc-tests de `Collector` y `rate_per_sec` | `collect/` | Los ejemplos de la documentación compilan y se cumplen |
+| `rate_counter_has_no_value_after_the_first_sample`, `rate_counter_has_a_value_after_the_second_sample`, `wildcard_counter_returns_one_value_per_instance`, `unknown_counter_is_an_os_error`, `counter_id_from_another_query_is_rejected` | `crates/systempulse-core/src/collect/pdh.rs` | Envoltorio PDH contra los contadores **reales**: sin dato tras la primera muestra, con dato tras la segunda, comodín `(*)`, contador inexistente = `CollectError::Os` |
+| `every_logical_processor_has_a_positive_base`, `base_does_not_change_between_reads` | `crates/systempulse-core/src/collect/power.rs` | Base por núcleo con `CallNtPowerInformation`: un valor por procesador lógico y estable entre lecturas |
+| `processor_number_parses_group_and_index`, `totals_are_not_processors`, `processors_are_sorted_numerically_not_as_text`, `processors_of_a_second_group_come_after_the_first`, `usage_is_clamped_to_0_100`, `mhz_are_rounded_and_validated`, `mean_base_of_a_hybrid_cpu`, `a_failing_field_is_reported_once` | `crates/systempulse-core/src/collect/cpu.rs` | Orden numérico de las instancias de PDH (`0,10` después de `0,2`), recorte a 0–100, validación de MHz, media de bases de una CPU híbrida y un solo `warn!` por campo que falla |
+| `cpu_collector_reads_real_metrics`, `consecutive_samples_keep_producing_values`, `static_info_describes_this_machine` | `crates/systempulse-core/tests/cpu.rs` (integración) | Criterio de la 2.3 con datos **reales**: uso en 0–100, un valor por procesador lógico (= `available_parallelism`), frecuencia > 0, físicos ≤ lógicos, base = mayor base por núcleo |
+
+**Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 
 **Documentación de la API (CI):** `cargo doc --workspace --no-deps` con `RUSTDOCFLAGS=-D warnings` falla con enlaces rotos o rustdoc mal escrito.
 
@@ -110,6 +114,50 @@ Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con
 | 2026-12-13 | 1.4 | `tauri dev` y build embebido: Angular renderiza, sin errores; RSS del proceso Rust ~30 MB. CSP activa (inline bloqueado) |
 | 2026-12-13 | 1.8 | Build embebido: se crea `systempulse.2026-12-13.log` al arrancar; registra arranque, `ping`, relevo de heartbeat tras recargar (`generation=1` se detiene al arrancar la 2) y `exiting` al cerrar con `CloseMainWindow` (salida con código 0) |
 | 2026-12-13 | 1.7 | `ping` OK; contador +3 en 3,0 s (dev y embebido); tras 3 recargas, hilos estables (12 en dev). Antes de la corrección: +1 hilo por recarga |
+
+## Comparación con el Administrador de tareas
+
+Cada recolector (2.3–2.7) se contrasta a mano con el Administrador de tareas (RNF-03: ±3 puntos). Para la CPU:
+
+```powershell
+cargo run -p systempulse-core --example cpu_probe -- 30
+```
+
+Imprime los datos fijos y, cada segundo, uso total, velocidad y uso por núcleo. Se deja al lado del Administrador de tareas (Rendimiento → CPU, vista «Procesadores lógicos») en reposo y con carga.
+
+| Fecha | Tarea | Situación | SystemPulse | Administrador de tareas | Resultado |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-13 | 2.3 | Datos fijos | i7-1255U, 10 físicos, 12 lógicos, base 1700 MHz (P 1700 / E 1200) | i7-1255U, 10 núcleos, 12 procesadores lógicos, base 1,70 GHz | ✅ Coinciden |
+| 2026-12-13 | 2.3 | Carga breve (1.ª versión, muestras no sincronizadas) | Uso 41,2 %, velocidad 2221 MHz | Uso 43 %, velocidad 1,37 GHz | Uso ✅. Velocidad ❌ ~25 % alta: se multiplicaba por la base mayor. Corregido (ver REQUIREMENTS) |
+| 2026-12-13 | 2.3 | Reposo (versión corregida, 2 capturas) | Uso 3,7 % / 3,5 %; velocidad 1333 / 1363 MHz | Uso 4 % / 3 %; velocidad 1,35 GHz | ✅ Uso a ≤ 0,5 puntos; velocidad a ≤ 1,3 % |
+| 2026-12-13 | 2.3 | Carga con 8 `Start-Job` (2 capturas, no sincronizadas) | Uso 74,2 % / 73,9 %; velocidad 1052 / 1044 MHz | Uso 93 % / 87 %; velocidad 1,37 GHz | ⚠️ No concluyente: la carga fluctúa (ver abajo) |
+
+### Comparación de la 2.3 bajo carga: pendiente (estado al 2026-12-13)
+
+**Fórmulas actuales, sin cambiar hasta tener resultados concluyentes:** uso = `% Processor Utility (_Total)` recortado a 100; velocidad = `% Processor Performance (_Total)` × media de las bases (`MaxMhz`).
+
+**Hallazgos** de un registro de 60 s con todos los contadores candidatos en la misma muestra (`Get-Counter`, 1 s, 8 `Start-Job` en bucle):
+
+1. **La carga de `Start-Job` no se sostiene.** Los 8 trabajos siguen en `Running`, pero a los ~28 s la carga cae de ~90 % a ~20 %, con los E-cores a 0 %. Seguramente Windows rebaja esos procesos en segundo plano. Las fluctuaciones del probe eran reales, no ruido de la medición.
+2. **La «Velocidad» del Administrador de tareas parece otra métrica.** En las 6 lecturas (reposo, 43 %, 87 %, 93 %) mostró 1,35–1,37 GHz. En los mismos periodos, `% Processor Performance` × base fue de 900 a 3600 MHz (turbo de hasta 224 %). Solo `Processor Frequency (_Total)` (frecuencia nominal: 1285–1366 MHz en el registro) se queda en ese rango. **Hipótesis por confirmar:** el Administrador de tareas no muestra la frecuencia efectiva en este equipo.
+3. **Uso: tres candidatos que bajo carga difieren más de 3 puntos** (muestra de las 15:22:07):
+
+   | Candidato | Valor |
+   | --- | --- |
+   | `% Processor Utility (_Total)` recortado a 100 (actual) | 121 → 100 |
+   | Media del `% Processor Utility` de cada núcleo, recortado a 100 | 93,7 |
+   | `% Processor Time (_Total)` | 96,1 |
+
+   En reposo coinciden. Las lecturas del Administrador (93 % y 87 %) encajan mejor con el segundo, pero sin muestras sincronizadas no se puede afirmar.
+
+**Limitación encontrada:** la comparación automática con Computer Use no es posible. El Administrador de tareas se ejecuta con permisos elevados y Windows impide capturar su ventana desde una app normal. No se pidió control de pantalla completa ni se interactuó con otras aplicaciones.
+
+**Cómo retomarla** (la comparación tiene que ser manual):
+
+1. **Carga estable en primer plano**, no con `Start-Job`: ventanas visibles con un bucle, anotando sus PID para cerrarlas después. Comprobar en el Administrador de tareas que la carga es estable (> 60 % durante al menos 30 s) antes de medir.
+2. **Probe ampliado:** que imprima la hora (`HH:mm:ss`) y, junto a los valores actuales, los candidatos (media de núcleos recortados, `% Processor Time`, `Processor Frequency (_Total)`). Así cada captura con el reloj de Windows visible queda emparejada al segundo. Es un cambio solo del ejemplo `cpu_probe`, no del recolector.
+3. **4–6 capturas** con carga estable y 2 en reposo; anotar en la tabla de arriba qué candidato coincide.
+4. **Decisión con el usuario** antes de tocar la implementación. Si se confirma que «Velocidad» es la frecuencia nominal, valorar mostrar **las dos** métricas en SystemPulse, cada una documentada: la efectiva (indicio de turbo y throttling) y la nominal (como el Administrador de tareas).
 
 ## Mediciones de consumo
 

@@ -15,8 +15,8 @@ resolver = "3"
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-# Minimo que exige Tauri 2.13 (tarea 1.4). Incluye la edicion 2024 (desde 1.85).
-rust-version = "1.92"
+# Minimo que exige sysinfo 0.40 (tarea 2.3); antes, 1.92 por Tauri 2.13 (tarea 1.4).
+rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 authors = ["Jose Araya"]
 repository = "https://github.com/Junix1717/systempulse"
@@ -77,4 +77,20 @@ ts-rs = "12.0.1"
 # Errores tipados del nucleo (tarea 2.2): genera `std::error::Error` y `Display`
 # desde `#[error("...")]`. Ya estaba en el arbol por Tauri y ts-rs.
 thiserror = "2.0.21"
+
+# Recolectores de metricas (tarea 2.3, PHASE0 §3).
+# - sysinfo: modelo de CPU, nucleos fisicos, version de Windows, hostname y RAM total;
+#   en las tareas 2.4-2.7, memoria, discos, red y procesos. Solo la feature `system`
+#   (sin `multithread`, que arrastra rayon, ni disk/network/gpu/component/user hasta
+#   que hagan falta). MIT. Exige Rust 1.95.
+# - windows: PDH para lo que sysinfo no da igual que el Administrador de tareas
+#   (`% Processor Utility`, frecuencia efectiva) y `CallNtPowerInformation` para la
+#   frecuencia base por nucleo. Misma version y mismas features que ya activa sysinfo,
+#   asi que no se compila nada nuevo.
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+windows = { version = "0.62.2", features = [
+  "Win32_System_Performance",
+  "Win32_System_Power",
+  "Win32_System_Threading",
+] }
 tauri-build = "2.8.1"

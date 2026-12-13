@@ -17,8 +17,8 @@ _Actualizado: 2026-12-13._
 | Fase 2 — Tarea | Estado | Dónde |
 | --- | --- | --- |
 | 2.1 Modelos de dominio + tipos TS con `ts-rs` | ✅ | PR #7 (`a3b9021`) |
-| 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ✅ hecha, PR pendiente | rama `feat/collector-trait` |
-| 2.3 Recolector de CPU (sysinfo + PDH) | ⏳ | |
+| 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ✅ | PR #8 (`7a6371f`) |
+| 2.3 Recolector de CPU (sysinfo + PDH) | 🔄 implementado, **sin commit**; falta la comparación bajo carga | rama `feat/cpu-collector` |
 | 2.4 Recolector de memoria | ⏳ | |
 | 2.5 Recolector de discos | ⏳ | |
 | 2.6 Recolector de red | ⏳ | |
@@ -28,6 +28,8 @@ _Actualizado: 2026-12-13._
 | 2.10 Benchmark de un ciclo | ⏳ | |
 
 **Al retomar, en este orden:**
+
+0. **Tarea 2.3 a medias (2026-12-13):** el recolector está implementado y los checks pasan, pero los cambios **no tienen commit** (siguen en el árbol de trabajo de `feat/cpu-collector`). Falta la comparación con el Administrador de tareas **bajo carga**: hallazgos, limitación (Computer Use no puede capturar el Administrador de tareas, que corre elevado) y procedimiento para retomarla en [docs/TESTING.md](docs/TESTING.md), sección «Comparación de la 2.3 bajo carga: pendiente». No cambiar las fórmulas ni cerrar la 2.3 sin presentar antes los resultados al usuario.
 
 1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
 2. Seguir con la primera tarea ⏳ de la tabla. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas.
@@ -87,7 +89,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 | Capa | Tecnología |
 | --- | --- |
-| Backend | Rust (stable, toolchain MSVC; `rust-version` mínimo 1.92, el que exige Tauri 2.13) |
+| Backend | Rust (stable, toolchain MSVC; `rust-version` mínimo 1.95, el que exige sysinfo 0.40 (Tauri 2.13 pide 1.92)) |
 | Escritorio | Tauri 2 (WebView2 en Windows). CLI como devDependency de npm (`@tauri-apps/cli`): usar `npm run tauri dev` / `npm run tauri build`, no `cargo install tauri-cli` |
 | Frontend | Angular 22 + TypeScript (zoneless, standalone, signals, SCSS) |
 | Base de datos | SQLite vía `rusqlite` (feature `bundled`) |
@@ -125,6 +127,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - `sysinfo` como fuente principal (features mínimas; `multithread` desactivado). Versión fijada y aislada tras `Collector`.
 - Crate `windows` para lo que sysinfo no cubre bien: PDH (frecuencia efectiva = `% Processor Performance` × base, disco físico, GPU), DXGI, `GetPerformanceInfo` (commit).
 - Contadores PDH siempre con `PdhAddEnglishCounterW` (independiente del idioma del SO).
+- **Implementado en la 2.3:** el uso de CPU (total y por núcleo) sale de PDH `% Processor Utility`, recortado a 0–100, **no** de sysinfo (`% Processor Time`), que bajo carga se separa hasta 11 puntos del Administrador de tareas. Frecuencia efectiva = `% Processor Performance (_Total)` × **media** de las bases por núcleo (con la mayor salía un 25 % alta). La base por núcleo sale de `CallNtPowerInformation` → `MaxMhz`, **no** de PDH `Processor Frequency`, que baja a ratos (1700 → 1457 MHz). `StaticInfo.per_core_base_mhz` distingue P/E. El `unsafe` vive solo en `collect/pdh.rs` (`PdhQuery` con `Drop`) y `collect/power.rs`. Comparación con el Administrador de tareas: `cargo run -p systempulse-core --example cpu_probe`.
 - CPU % de procesos normalizado dividiendo entre núcleos lógicos (como el Administrador de tareas).
 - Filtrar interfaces de red virtuales (Hyper-V, VPN, loopback).
 - **Sin drivers de kernel** (WinRing0, PawnIO). Temperatura de CPU fuera de alcance: mostrar "No disponible sin driver" de forma explícita. Aprobado (D2, [ADR 0002](docs/adr/0002-sin-temperatura-cpu.md)). No usar WMI `MSAcpi_ThermalZoneTemperature` como "temperatura de CPU": no lo es y requiere admin. Leer de LibreHardwareMonitor/HWiNFO queda como posible mejora después de la v1. La frecuencia efectiva solo puede presentarse como *indicio* de throttling, nunca como medida térmica.
