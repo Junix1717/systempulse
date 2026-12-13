@@ -1,0 +1,25 @@
+# Workspace de Cargo de SystemPulse (ADR 0001).
+#
+# Es un "manifiesto virtual": no define un paquete propio, solo agrupa crates que
+# comparten Cargo.lock, la carpeta target/ y los metadatos de [workspace.package].
+[workspace]
+members = [
+    "crates/*",
+    # "src-tauri" se anade en la tarea 1.4, cuando exista la app Tauri.
+]
+# Un manifiesto virtual no tiene `edition`, asi que hay que fijar el resolver a mano.
+# El 3 es el de la edicion 2024 (tiene en cuenta `rust-version` al elegir versiones).
+resolver = "3"
+
+# Metadatos que cada crate hereda con `campo.workspace = true`.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+authors = ["Jose Araya"]
+repository = "https://github.com/Junix1717/systempulse"
+
+# Versiones de dependencias compartidas: cada crate las usa con
+# `nombre.workspace = true`. Se rellena a medida que entren (cada una justificada).
+[workspace.dependencies]

@@ -1,0 +1,14 @@
+[package]
+name = "systempulse-core"
+description = "Core of SystemPulse: metric collectors, sampling engine, storage and analysis. Independent of Tauri."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+# Es parte de una aplicacion, no una libreria para crates.io.
+publish = false
+
+# Regla de ADR 0001: este crate NUNCA depende de `tauri`.
+[dependencies]
