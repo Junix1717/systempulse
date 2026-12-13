@@ -12,28 +12,27 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 _Actualizado: 2026-12-13._
 
-**Fase 1 terminada** (aprobada por el usuario el 2026-12-12): 10 de 10 tareas hechas; falta fusionar el PR de la 1.10. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 en curso** (aprobada por el usuario el 2026-12-13). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
-| Tarea | Estado | Dónde |
+| Fase 2 — Tarea | Estado | Dónde |
 | --- | --- | --- |
-| 1.1 Toolchain | ✅ | `docs/setup-check.ps1` |
-| 1.2 Repo Git/GitHub, licencias | ✅ | ADR 0004 |
-| 1.3 Workspace + `systempulse-core` | ✅ | ADR 0001 |
-| 1.4 Angular 22 + Tauri 2 | ✅ | `npm run tauri dev` abre la ventana |
-| 1.5 Herramientas de calidad | ✅ | lints, cargo-deny, ESLint, Prettier, Vitest |
-| 1.6 CI GitHub Actions | ✅ | PR #1 |
-| 1.7 `ping` + heartbeat por `Channel` | ✅ | PR #3 (`7a0d0af`) |
-| 1.8 Logs con `tracing` | ✅ | PR #4 (`8cc9eb8`) |
-| 1.9 Documentación inicial (8 archivos) | ✅ | PR #5 (`069a7ec`) |
-| 1.10 Línea base de consumo | ✅ hecha, PR pendiente | rama `perf/consumption-baseline`; resultados en `docs/TESTING.md` |
+| 2.1 Modelos de dominio + tipos TS con `ts-rs` | ✅ hecha, PR pendiente | rama `feat/domain-models` |
+| 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ⏳ | |
+| 2.3 Recolector de CPU (sysinfo + PDH) | ⏳ | |
+| 2.4 Recolector de memoria | ⏳ | |
+| 2.5 Recolector de discos | ⏳ | |
+| 2.6 Recolector de red | ⏳ | |
+| 2.7 Recolector de procesos | ⏳ | |
+| 2.8 Sampler (deadline, broadcast, ring buffer) | ⏳ | necesita D6 |
+| 2.9 Suscripciones por tema | ⏳ | |
+| 2.10 Benchmark de un ciclo | ⏳ | |
 
 **Al retomar, en este orden:**
 
-1. Mirar el PR de la tarea 1.10 (rama `perf/consumption-baseline`; `gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
-2. Pendiente de D5: proponer al usuario un objetivo de RAM para WebView2 a partir de la línea base (349,7 MB de working set, 142,6 MB de memoria privada).
-3. Pedir al usuario la **aprobación explícita para empezar la Fase 2** (motor de recopilación). Primera tarea: **2.1**, modelos de dominio y tipos TS generados con `ts-rs` (dependencia nueva que hay que justificar).
-4. **La Fase 2 no empieza sin aprobación explícita del usuario.**
-
+1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
+2. Seguir con la primera tarea ⏳ de la tabla. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas.
+3. Antes de la 2.8, cerrar **D6** (frecuencias y retención por defecto) con el usuario.
+4. Antes de cerrar la Fase 2: prueba manual de PDH con Windows en es-MX (R9). **La Fase 3 no empieza sin aprobación explícita del usuario.**
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
 
 - Rama por tarea (`feat/…`, `ci/…`, `docs/…`) → checks locales en verde → commit (Conventional Commits, con el trailer `Co-Authored-By` de Claude) → push → PR con descripción en inglés → CI en verde → **fusionar solo con aprobación del usuario**, con squash y `--delete-branch`.
@@ -116,7 +115,8 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - **Push, no pull:** el backend envía por `Channel`; la UI no hace polling con `invoke`.
 - **Suscripción por tema:** procesos y detalle por núcleo solo se recolectan si alguna vista está suscrita.
 - Comandos IPC: `get_static_info`, `subscribe`/`unsubscribe`, `get_history(range, resolution, metrics)`, `get_process_detail(pid)`, `get_settings`/`update_settings`.
-- **Tipos TS generados desde Rust con `ts-rs`** en `src/app/core/generated`; nunca escribirlos a mano. CI verifica que están actualizados.
+- **Tipos TS generados desde Rust con `ts-rs`** en `src/app/core/generated`; nunca escribirlos a mano. Los escribe `cargo test` (configuración en `.cargo/config.toml`: carpeta de salida y `TS_RS_LARGE_INT = "number"`, porque el JSON envía los `u64` como `number`). Tras cambiar un struct del modelo, ejecutar `cargo test` y commitear los `.ts`: el CI falla si están desactualizados. Están excluidos de ESLint y Prettier.
+- **Convenciones del modelo** (`systempulse_core::model`): JSON en `camelCase`; `Option` = «no disponible» (llega como `null`), nunca 0; unidades base (bytes, bytes/s, MHz, % de 0 a 100); timestamps en ms Unix UTC; los datos fijos van en `StaticInfo`, no en cada `Snapshot`.
 
 ### Fuentes de datos
 
@@ -188,7 +188,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
   npm run build
   ```
 
-- **CI** (`.github/workflows/ci.yml`): se ejecuta en cada PR y en cada push a `main`, con tres jobs en paralelo: `frontend` (Windows), `rust` (Windows, con caché de `target/`) y `cargo-deny` (Linux, porque la action usa Docker). Las actions van fijadas por **SHA de commit** con la versión en un comentario; al actualizarlas, obtener el SHA nuevo de la release (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`). Permisos mínimos (`contents: read`). El build de Rust no necesita `dist/` (en dev Tauri no incrusta el frontend), por eso los jobs no dependen entre sí.
+- **CI** (`.github/workflows/ci.yml`): se ejecuta en cada PR y en cada push a `main`, con tres jobs en paralelo: `frontend` (Windows), `rust` (Windows, con caché de `target/`; además comprueba que los tipos TS generados estén al día) y `cargo-deny` (Linux, porque la action usa Docker). Las actions van fijadas por **SHA de commit** con la versión en un comentario; al actualizarlas, obtener el SHA nuevo de la release (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`). Permisos mínimos (`contents: read`). El build de Rust no necesita `dist/` (en dev Tauri no incrusta el frontend), por eso los jobs no dependen entre sí.
 - **Flujo de trabajo:** los cambios entran en `main` mediante PR con el CI en verde. No hacer push directo a `main` salvo que el usuario lo pida.
 - **Lints de Rust** en `[workspace.lints]` (cada crate los hereda con `[lints] workspace = true`): `unsafe_code = "deny"`. Donde haga falta `unsafe` (PDH/DXGI), se permite solo en ese módulo con `#[allow(unsafe_code)]` y cada bloque lleva un comentario `// SAFETY:` (lo exige `clippy::undocumented_unsafe_blocks`). Tampoco se permiten `dbg!`, `todo!`, `unimplemented!`, `println!` ni `eprintln!` (los mensajes van por `tracing`).
 - **cargo-deny** (`deny.toml`, solo el árbol `x86_64-pc-windows-msvc`): las licencias son una lista blanca de las que aparecen hoy (MIT, Apache-2.0, BSD-3-Clause, Zlib, Unicode-3.0). MPL-2.0 solo se permite por crate (5 crates transitivos de Tauri). Una licencia nueva hace fallar el check y se revisa con el usuario antes de añadirla. Los crates duplicados solo dan aviso.
@@ -233,7 +233,7 @@ Problemas que ya ocurrieron y cómo evitarlos:
 - Backend: < 1 % CPU promedio a 1 Hz y < 40 MB RSS.
 - App completa con UI visible en Overview a 1 Hz: < 3 % CPU.
 - Se **exigen** en las tareas 3.5 y 4.8. La línea base de la 1.10 solo se registra.
-- La RAM de WebView2 no tiene objetivo todavía: se fijará con los datos de la 1.10.
+- WebView2: < 250 MB de **memoria privada** con la UI completa (fijado el 2026-12-13 con la línea base de 142,6 MB). Se mide la privada y no el working set porque este incluye DLL de Edge compartidas y varía con el resto del sistema.
 - Método (ADR 0005): build de **release**; CPU normalizada entre los procesadores lógicos, como el Administrador de tareas; RAM = working set (y private bytes); backend = `systempulse.exe`, ventana = sus `msedgewebview2.exe` descendientes; mediana de varias tandas con `scripts/measure-consumption.ps1`. Portátil enchufado y mismo plan/modo de energía, anotados en `docs/TESTING.md`.
 
 ## Alcance del MVP (v0.1)

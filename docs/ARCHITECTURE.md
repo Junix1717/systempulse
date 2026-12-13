@@ -2,7 +2,7 @@
 
 Describe la arquitectura **implementada hoy** y la planificada. El razonamiento completo (alternativas, riesgos, flujo de datos y estrategia de concurrencia) está en [PHASE0.md](PHASE0.md) §4–§9. Las decisiones cerradas están en [docs/adr/](adr/).
 
-_Última actualización: 2026-12-13 (fin de la tarea 1.8)._
+_Última actualización: 2026-12-13 (fin de la tarea 2.1)._
 
 ## Visión general
 
@@ -36,7 +36,8 @@ Hexagonal ligera en tres capas:
 | --- | --- |
 | `VERSION` (constante desde `Cargo.toml`) | ✅ Implementado y usado por `ping` |
 | `paths`: `data_dir()` y `logs_dir()` (`%LOCALAPPDATA%\SystemPulse`) | ✅ Tarea 1.8. Devuelven `Option` en lugar de hacer `panic` si falta `LOCALAPPDATA` |
-| `model`, `collect`, `engine`, `store`, `config`, `error` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
+| `model`: `Snapshot`, `CpuMetrics`, `MemoryMetrics`, `DiskMetrics` (+ `DiskKind`), `NetworkMetrics`, `ProcessMetrics`, `StaticInfo` | ✅ Tarea 2.1. `Serialize` + `TS`; JSON en `camelCase`; `Option` = no disponible (`null`), nunca 0; unidades base (bytes, B/s, MHz, %). Cada recolector (2.3–2.7) puede ajustar su struct |
+| `collect`, `engine`, `store`, `config`, `error` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
 | `analysis` | ⏳ v0.2+ |
 
 ### `src-tauri`
@@ -57,7 +58,7 @@ Hexagonal ligera en tres capas:
 | --- | --- | --- |
 | Componente raíz (marcador provisional) | `app/app.ts`, `app.html` | ✅ Muestra el `ping` y el contador |
 | `BackendProbe` (signals: `pong`, `tick`, `error`) | `app/core/tauri/backend-probe.ts` | ✅ Temporal; lo sustituirá `TelemetryService` (tarea 3.3) |
-| Tipos generados con `ts-rs` | `app/core/generated/` | ⏳ Tarea 2.1 |
+| Tipos generados con `ts-rs` (uno por archivo: `Snapshot.ts`, `CpuMetrics.ts`…) | `app/core/generated/` | ✅ Tarea 2.1. Los escribe `cargo test`; el CI falla si están desactualizados. Fuera de ESLint y Prettier |
 | Shell, sidebar, vistas, sistema de diseño | `layout/`, `features/`, `shared/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend
@@ -90,11 +91,12 @@ systempulse/
 ├─ Cargo.toml              # workspace: members crates/*, src-tauri; lints; deps compartidas
 ├─ rust-toolchain.toml     # stable + rustfmt + clippy
 ├─ rustfmt.toml, deny.toml
-├─ crates/systempulse-core/src/{lib.rs, paths.rs}
+├─ .cargo/config.toml     # variables de ts-rs (carpeta de salida, u64 como number)
+├─ crates/systempulse-core/src/{lib.rs, paths.rs, model/}
 ├─ src-tauri/
 │  ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/, icons/
 │  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
-├─ src/                    # Angular: app/, app/core/tauri/, index.html, styles.scss
+├─ src/                    # Angular: app/, app/core/{tauri, generated}/, index.html, styles.scss
 ├─ public/
 ├─ scripts/                # verificación por CDP y medición de consumo (ver TESTING.md)
 ├─ docs/                   # BRIEF, PHASE0, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING, adr/, setup-check.ps1
@@ -111,6 +113,7 @@ La estructura objetivo completa está en PHASE0 §6.
 | --- | --- | --- |
 | `tauri` 2.13, `tauri-build` 2.8 | src-tauri | Shell de escritorio e IPC (stack acordado) |
 | `systempulse-core` (ruta) | src-tauri | Núcleo propio |
+| `serde` 1 (`derive`), `ts-rs` 12 | systempulse-core | Serialización a JSON para el IPC y generación de los tipos TS (tarea 2.1). `serde_json` solo en pruebas |
 | `tracing` 0.1, `tracing-subscriber` 0.3, `tracing-appender` 0.2 | src-tauri | Logs estructurados, filtro por nivel, archivo rotativo sin bloquear (tarea 1.8). `tracing-subscriber` también recoge los logs de Tauri (crate `log`) |
 | Angular 22, RxJS, tslib | frontend | Stack acordado |
 | `@tauri-apps/api` 2.13 | frontend | `invoke` y `Channel` |

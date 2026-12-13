@@ -9,8 +9,8 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | Fase | Versión | Estado |
 | --- | --- | --- |
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
-| 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas (falta fusionar el PR de la 1.10) |
-| 2 — Motor de recopilación | MVP | ⏳ |
+| 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas |
+| 2 — Motor de recopilación | MVP | 🔄 aprobada el 2026-12-13 |
 | 3 — Interfaz y tiempo real | MVP | ⏳ |
 | 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
 | 5a — Alertas y exportación | v0.2 | ⏳ |
@@ -34,12 +34,12 @@ Alcance del MVP: [ADR 0003](adr/0003-alcance-mvp.md).
 | 1.7 | Comando `ping` y `Channel` con un contador real del backend | ✅ | [PR #3](https://github.com/Junix1717/systempulse/pull/3), `7a0d0af` |
 | 1.8 | Logs con `tracing` a archivo rotativo | ✅ | [PR #4](https://github.com/Junix1717/systempulse/pull/4), `8cc9eb8` |
 | 1.9 | Primera versión de README, docs/\* y CHANGELOG | ✅ | [PR #5](https://github.com/Junix1717/systempulse/pull/5), `069a7ec`. Los 8 archivos existen; DATABASE es provisional hasta la 4.1 |
-| 1.10 | Línea base de consumo de la app vacía | ✅ | rama `perf/consumption-baseline` (PR pendiente) |
+| 1.10 | Línea base de consumo de la app vacía | ✅ | [PR #6](https://github.com/Junix1717/systempulse/pull/6), `330d121` |
 
 Notas de la fase:
 
 - **1.4:** el criterio de PHASE0 dice `cargo tauri dev`; se usa `npm run tauri dev` porque el CLI de Tauri es una devDependency de npm (es el mismo CLI). El mínimo de Rust subió a 1.92, que es el que exige Tauri 2.13.
-- **1.10:** D5 aprobada ([ADR 0005](adr/0005-objetivos-de-consumo.md)). Medido con `scripts/measure-consumption.ps1` (release, enchufado, Balanced). Mediana de 3 tandas: backend 0 % de CPU (bajo la resolución) y 31,7 MB; WebView2 0,07 % de CPU y 349,7 MB de working set (142,6 MB privada). Detalle en [TESTING.md](TESTING.md). Queda abierto fijar un objetivo de RAM para WebView2.
+- **1.10:** D5 aprobada ([ADR 0005](adr/0005-objetivos-de-consumo.md)). Medido con `scripts/measure-consumption.ps1` (release, enchufado, Balanced). Mediana de 3 tandas: backend 0 % de CPU (bajo la resolución) y 31,7 MB; WebView2 0,07 % de CPU y 349,7 MB de working set (142,6 MB privada). Detalle en [TESTING.md](TESTING.md). Después se fijó el objetivo de RAM de WebView2: < 250 MB de memoria privada con la UI completa.
 - **1.8:** archivo `%LOCALAPPDATA%\SystemPulse\logs\systempulse.AAAA-MM-DD.log` (rotación diaria por fecha **UTC**, se conservan 14), escrito desde un hilo aparte. Filtro por defecto `info` para SystemPulse (`debug` en depuración) y `warn` para dependencias; se cambia con `SYSTEMPULSE_LOG`. Los `panic` también quedan en el log. Verificado en la app real: el archivo se crea al arrancar y registra el cierre ordenado (`RunEvent::Exit` vacía el último lote).
 - **1.7:** los scripts de verificación por CDP quedaron en `scripts/` (ver [TESTING.md](TESTING.md)). Verificado en la ventana real, tanto en dev como con el frontend embebido (con CSP): `ping` responde y el contador avanza 3 en 3 s. Se corrigió una fuga de hilos al recargar la página (`Channel::send` sigue devolviendo `Ok` sin receptor): ahora un contador de generación garantiza un único heartbeat activo.
 - **1.6:** tres jobs en paralelo (`frontend`, `rust`, `cargo-deny`) con las actions fijadas por SHA. Desde esta tarea, los cambios entran en `main` mediante PR con el CI en verde.
@@ -48,7 +48,7 @@ Notas de la fase:
 
 | ID | Tarea | Estado |
 | --- | --- | --- |
-| 2.1 | Modelos de dominio + generación de tipos TS con `ts-rs` | ⏳ |
+| 2.1 | Modelos de dominio + generación de tipos TS con `ts-rs` | ✅ rama `feat/domain-models` (PR pendiente) |
 | 2.2 | Trait `Collector`, `SampleContext` y errores con `thiserror` | ⏳ |
 | 2.3 | Recolector de CPU (sysinfo) + frecuencia efectiva (PDH) | ⏳ |
 | 2.4 | Recolector de memoria (sysinfo + `GetPerformanceInfo`) | ⏳ |

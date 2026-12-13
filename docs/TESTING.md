@@ -1,6 +1,6 @@
 # Estrategia de pruebas de SystemPulse
 
-_Última actualización: 2026-12-13 (fin de la tarea 1.10)._
+_Última actualización: 2026-12-13 (fin de la tarea 2.1)._
 
 ## Principios
 
@@ -39,6 +39,10 @@ npm run build
 | `ticker_emits_consecutive_values_and_stops_when_emit_fails` | ídem | El ticker emite 0, 1, 2… y se detiene cuando el envío falla |
 | `ticker_does_not_accumulate_delay` | ídem | La temporización por deadline no acumula retraso (~240 ms frente a ~400 ms si lo acumulara) |
 | `starting_a_new_ticker_stops_the_previous_one` | ídem | Un heartbeat nuevo detiene al anterior (evita la fuga de hilos) |
+| `snapshot_serializes_with_camel_case_keys`, `unavailable_values_are_null_not_zero_or_missing`, `disk_kind_serializes_as_lowercase_string`, `large_byte_counts_survive_as_exact_json_numbers` | `crates/systempulse-core/src/model/mod.rs` | El JSON que recibe el frontend: claves en `camelCase`, `None` como `null` (ni 0 ni campo omitido), `DiskKind` en minúsculas, `u64` como número exacto |
+| `export_bindings_*` (8, generadas por ts-rs) | `crates/systempulse-core/src/model/` | Escriben los tipos TS en `src/app/core/generated` |
+
+**Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 
 ### Angular (Vitest)
 
@@ -101,7 +105,7 @@ Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con
 
 ## Mediciones de consumo
 
-Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.
+Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.
 
 ### Procedimiento
 

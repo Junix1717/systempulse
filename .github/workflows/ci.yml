@@ -60,7 +60,20 @@ jobs:
       - run: cargo fmt --all --check
       # --locked: falla si Cargo.lock no esta al dia con los Cargo.toml.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Ademas de probar, `cargo test` regenera los tipos TS con ts-rs (tarea 2.1).
       - run: cargo test --workspace --locked
+      # Si un struct cambio y nadie regenero los tipos, aqui aparecen cambios o
+      # archivos nuevos sin commitear: el frontend usaria tipos que ya no coinciden.
+      - name: Check generated TypeScript types are up to date
+        shell: bash
+        run: |
+          changes="$(git status --porcelain -- src/app/core/generated)"
+          if [ -n "$changes" ]; then
+            echo "::error::Los tipos de src/app/core/generated estan desactualizados. Ejecuta 'cargo test' y commitea el resultado."
+            echo "$changes"
+            git diff -- src/app/core/generated
+            exit 1
+          fi
 
   cargo-deny:
     name: cargo-deny (advisories, licenses, sources)

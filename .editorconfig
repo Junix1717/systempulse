@@ -28,3 +28,8 @@ end_of_line = crlf
 # Markdown: dos espacios al final de linea son un salto de linea intencionado.
 [*.md]
 trim_trailing_whitespace = false
+
+# Tipos generados por ts-rs: se dejan exactamente como los escribe la herramienta.
+[src/app/core/generated/**]
+trim_trailing_whitespace = false
+quote_type = unset

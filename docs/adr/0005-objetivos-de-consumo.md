@@ -21,11 +21,12 @@ Sin objetivos numéricos, «bajo consumo» no se puede verificar.
 | --- | --- | --- |
 | Backend (proceso Rust) | < 1 % de CPU promedio y < 40 MB de RAM | Muestreando a 1 Hz |
 | App completa (backend + WebView2) | < 3 % de CPU promedio | Con la UI visible en Overview, a 1 Hz |
+| WebView2 (suma de sus procesos) | < 250 MB de memoria privada | Con la UI completa (fijado tras la 1.10) |
 
 Con dos matices, acordados con el usuario:
 
 1. **La tarea 1.10 solo registra valores; no aprueba ni suspende.** La app vacía todavía no recolecta métricas, así que esa medición es el punto de partida para ver cuánto añade cada fase. Los objetivos se exigen en las tareas **3.5** (Overview con datos reales) y **4.8** (cierre del MVP).
-2. **La RAM de WebView2 no tiene objetivo por ahora.** Se fijará con datos reales tras la 1.10, en lugar de inventar una cifra.
+2. **La RAM de WebView2 se fijó con datos reales tras la 1.10**, en lugar de inventar una cifra. **Actualización 2026-12-13:** con la línea base (142,6 MB de memoria privada; 349,7 MB de working set), el usuario aprobó **< 250 MB de memoria privada de WebView2 con la UI completa**, exigido en las tareas 3.5 y 4.8. Se usa la memoria privada porque el working set incluye DLL de Edge compartidas con otros procesos y varía con el resto del sistema.
 
 ## Cómo se mide
 

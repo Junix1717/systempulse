@@ -61,4 +61,16 @@ tauri = "2.13.1"
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 tracing-appender = "0.2.5"
+
+# Modelos de dominio (tarea 2.1, PHASE0 §3).
+# - serde: serializacion a JSON para el IPC (`Channel`) y, en v0.2, la exportacion.
+#   Ya lo usaba Tauri: no anade nada nuevo al arbol.
+# - ts-rs: genera los tipos TypeScript del frontend desde los structs de Rust, para
+#   que nunca se escriban a mano. Solo su feature por defecto (`serde-compat`, que
+#   respeta `rename_all` y similares). Configuracion de la exportacion en
+#   `.cargo/config.toml`.
+# - serde_json: solo en pruebas (comprobar el JSON real que recibe el frontend).
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+ts-rs = "12.0.1"
 tauri-build = "2.8.1"

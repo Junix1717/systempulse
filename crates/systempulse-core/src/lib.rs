@@ -6,6 +6,7 @@
 //!
 //! Los módulos se añaden cuando cada uno tiene contenido real.
 
+pub mod model;
 pub mod paths;
 
 /// Versión del núcleo, tomada de `Cargo.toml` en tiempo de compilación.

@@ -38,7 +38,7 @@ El detalle de lo que incluye el MVP (v0.1) en cada vista está en PHASE0 §11 ([
 
 | ID | Requisito | Criterio medible | Dónde se verifica |
 | --- | --- | --- | --- |
-| RNF-01 | Bajo consumo | Backend < 1 % de CPU promedio y < 40 MB de RSS a 1 Hz; app completa con la UI visible en Overview < 3 % de CPU. **Propuesto, pendiente de D5** | Tareas 1.10, 3.5 y 4.8 |
+| RNF-01 | Bajo consumo | Backend < 1 % de CPU promedio y < 40 MB de RSS a 1 Hz; app completa con la UI visible en Overview < 3 % de CPU; WebView2 < 250 MB de memoria privada ([ADR 0005](adr/0005-objetivos-de-consumo.md)) | Tareas 1.10, 3.5 y 4.8 |
 | RNF-02 | Estabilidad | 8 h seguidas sin fallos; variación de RSS < 10 % | Tarea 4.8 |
 | RNF-03 | Exactitud | CPU total, RAM usada y red a ±3 puntos porcentuales (o ±5 %) del Administrador de tareas | Comparación manual documentada en [TESTING.md](TESTING.md) |
 | RNF-04 | Interfaz fluida | Tabla de procesos con 500 filas a > 50 fps al hacer scroll; sin tráfico IPC con la ventana minimizada | Tareas 3.7 y 3.8 |
