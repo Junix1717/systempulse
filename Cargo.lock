@@ -2673,6 +2673,7 @@ dependencies = [
 name = "systempulse"
 version = "0.1.0"
 dependencies = [
+ "systempulse-core",
  "tauri",
  "tauri-build",
 ]
