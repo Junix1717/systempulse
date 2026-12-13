@@ -6,7 +6,7 @@ Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs
 
 SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar los recursos del equipo, como alternativa moderna al Administrador de tareas de Windows. Tiene dos objetivos: ser una herramienta real de uso personal y de portafolio, y servir para que el usuario aprenda Rust, programación de sistemas, concurrencia y arquitectura.
 
-**Estado actual:** Fase 1 en curso (aprobada el 2026-12-12). Hechas: 1.1 (toolchain verificado con `docs/setup-check.ps1`) y 1.2 (repositorio Git y GitHub). Siguiente: 1.3. Cada tarea necesita pruebas en verde y un commit propuesto; la Fase 2 no empieza sin aprobación del usuario.
+**Estado actual:** Fase 1 en curso (aprobada el 2026-12-12). Hechas: 1.1 (toolchain verificado con `docs/setup-check.ps1`), 1.2 (repositorio Git y GitHub), 1.3 (workspace + `systempulse-core`) y 1.4 (Angular + Tauri: `npm run tauri dev` abre la ventana). Siguiente: 1.5. Cada tarea necesita pruebas en verde y un commit propuesto; la Fase 2 no empieza sin aprobación del usuario.
 
 **Repositorio:** https://github.com/Junix1717/systempulse (público), rama `main`. Titular del copyright: Jose Araya. Identidad de Git configurada **solo en este repo** (`git config --local`) con el email noreply de GitHub; la configuración global del equipo tiene el email personal, así que nunca cambiar ni saltarse la identidad local.
 
@@ -56,8 +56,8 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 | Capa | Tecnología |
 | --- | --- |
-| Backend | Rust (stable, toolchain MSVC) |
-| Escritorio | Tauri 2 (WebView2 en Windows) |
+| Backend | Rust (stable, toolchain MSVC; `rust-version` mínimo 1.92, el que exige Tauri 2.13) |
+| Escritorio | Tauri 2 (WebView2 en Windows). CLI como devDependency de npm (`@tauri-apps/cli`): usar `npm run tauri dev` / `npm run tauri build`, no `cargo install tauri-cli` |
 | Frontend | Angular 22 + TypeScript (zoneless, standalone, signals, SCSS) |
 | Base de datos | SQLite vía `rusqlite` (feature `bundled`) |
 | Gráficos | Apache ECharts, importación modular (`echarts/core`) |
@@ -72,7 +72,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 - Hexagonal ligera en tres capas:
   1. **`crates/systempulse-core`** — librería sin dependencia de Tauri: `model`, `collect`, `engine`, `store`, `analysis` (v0.2+), `config`, `error`. Aprobado (D1, [ADR 0001](docs/adr/0001-workspace-core-separado.md)): `systempulse-core` **nunca** depende de `tauri`. No dividir el núcleo en más crates sin consultar.
-  2. **`src-tauri`** — solo arranque, comandos `#[tauri::command]`, puente bus → `tauri::ipc::Channel`, estado, bandeja y capabilities. **Sin lógica de negocio.**
+  2. **`src-tauri`** (paquete `systempulse`, librería `systempulse_lib`, solo escritorio: sin `staticlib`/`cdylib` ni código de móvil) — solo arranque, comandos `#[tauri::command]`, puente bus → `tauri::ipc::Channel`, estado, bandeja y capabilities. **Sin lógica de negocio.**
   3. **Frontend Angular** — `core/` (`TelemetryService` como único punto de contacto con Tauri, stores con signals, tipos generados), `shared/`, `layout/`, `features/` (una carpeta por vista, carga diferida).
 - Workspace de Cargo con el frontend Angular en la raíz (layout esperado por la CLI de Tauri 2). Estructura completa en PHASE0 §6.
 - Registrar las decisiones importantes como ADR cortos en `docs/adr/`.
@@ -95,6 +95,12 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - Filtrar interfaces de red virtuales (Hyper-V, VPN, loopback).
 - **Sin drivers de kernel** (WinRing0, PawnIO). Temperatura de CPU fuera de alcance: mostrar "No disponible sin driver" de forma explícita. Aprobado (D2, [ADR 0002](docs/adr/0002-sin-temperatura-cpu.md)). No usar WMI `MSAcpi_ThermalZoneTemperature` como "temperatura de CPU": no lo es y requiere admin. Leer de LibreHardwareMonitor/HWiNFO queda como posible mejora después de la v1. La frecuencia efectiva solo puede presentarse como *indicio* de throttling, nunca como medida térmica.
 - Nunca pedir elevación automáticamente; los procesos con acceso denegado muestran campos parciales con indicador, sin pánico.
+
+### Seguridad del frontend
+
+- CSP restrictiva en `src-tauri/tauri.conf.json` (`script-src 'self'`, sin `unsafe-eval`; `style-src` admite `'unsafe-inline'` porque Angular inyecta los estilos de los componentes). No relajarla sin consultar.
+- La CSP solo se aplica con el frontend embebido (`npm run tauri build`), no en `tauri dev`: se valida contra el build embebido. Ojo: el código evaluado por DevTools/CDP está exento de la CSP, así que no sirve para probarla; hay que inyectar un `<script>` en el documento.
+- Capabilities mínimas (`core:default`); cada permiso nuevo se justifica.
 
 ### Concurrencia
 

@@ -61,8 +61,9 @@ function Get-Version {
 }
 
 # --- Rust (rustup + toolchain MSVC) -------------------------------------------------
-# Minimo 1.85: primera version estable con la edicion 2024 de Rust.
-$rustMin = [version]'1.85.0'
+# Minimo 1.92: lo exige Tauri 2.13 (y cubre la edicion 2024, disponible desde 1.85).
+# Debe coincidir con `rust-version` en el Cargo.toml raiz.
+$rustMin = [version]'1.92.0'
 $rustupOut = Get-CommandOutput 'rustup' @('--version')
 if ($null -eq $rustupOut) {
     $hint = 'winget install --id Rustlang.Rustup'
@@ -183,14 +184,18 @@ if ($null -eq $ngVer) {
     Add-Result 'Angular CLI (global)' 'OK' $ngVer '22.x'
 }
 
-# --- Tauri CLI (informativo: se anade como dependencia del proyecto en la tarea 1.4) -
-$tauriVer = Get-Version (Get-CommandOutput 'cargo' @('tauri', '--version'))
+# --- Tauri CLI (dependencia de desarrollo de npm: @tauri-apps/cli) -----------------
+# Se usa con `npm run tauri ...`. Solo existe tras `npm install` en la raiz del repo.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$tauriBin = Join-Path $repoRoot 'node_modules\.bin\tauri.cmd'
+$tauriVer = $null
+if (Test-Path $tauriBin) { $tauriVer = Get-Version (Get-CommandOutput $tauriBin @('--version')) }
 if ($null -eq $tauriVer) {
-    Add-Result 'Tauri CLI' 'INFO' '-' '2.x' 'Se instalara como dependencia del proyecto (tarea 1.4)'
+    Add-Result 'Tauri CLI (npm)' 'AVISO' '-' '2.x' 'Ejecuta npm install en la raiz del repo'
 } elseif ($tauriVer.Major -ne 2) {
-    Add-Result 'Tauri CLI' 'AVISO' $tauriVer '2.x' 'Version global distinta de 2.x'
+    Add-Result 'Tauri CLI (npm)' 'FALTA' $tauriVer '2.x' 'Version distinta de 2.x'
 } else {
-    Add-Result 'Tauri CLI' 'OK' $tauriVer '2.x'
+    Add-Result 'Tauri CLI (npm)' 'OK' $tauriVer '2.x'
 }
 
 # --- Git y GitHub CLI ---------------------------------------------------------------

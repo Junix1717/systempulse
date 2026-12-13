@@ -8,6 +8,10 @@ dist/
 .angular/
 coverage/
 npm-debug.log*
+/out-tsc
+/tmp
+.sass-cache/
+__screenshots__/
 
 # --- Datos locales de SystemPulse (nunca al repo) ---------------------
 # La base de datos y los logs viven en %LOCALAPPDATA%\SystemPulse, pero se

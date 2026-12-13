@@ -5,7 +5,7 @@
 [workspace]
 members = [
     "crates/*",
-    # "src-tauri" se anade en la tarea 1.4, cuando exista la app Tauri.
+    "src-tauri",
 ]
 # Un manifiesto virtual no tiene `edition`, asi que hay que fijar el resolver a mano.
 # El 3 es el de la edicion 2024 (tiene en cuenta `rust-version` al elegir versiones).
@@ -15,7 +15,8 @@ resolver = "3"
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+# Minimo que exige Tauri 2.13 (tarea 1.4). Incluye la edicion 2024 (desde 1.85).
+rust-version = "1.92"
 license = "MIT OR Apache-2.0"
 authors = ["Jose Araya"]
 repository = "https://github.com/Junix1717/systempulse"
@@ -23,3 +24,7 @@ repository = "https://github.com/Junix1717/systempulse"
 # Versiones de dependencias compartidas: cada crate las usa con
 # `nombre.workspace = true`. Se rellena a medida que entren (cada una justificada).
 [workspace.dependencies]
+# Shell de escritorio e IPC (stack acordado, PHASE0 §3). Solo la usa src-tauri:
+# systempulse-core nunca depende de tauri (ADR 0001).
+tauri = "2.13.1"
+tauri-build = "2.8.1"
