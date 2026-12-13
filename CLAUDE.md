@@ -12,7 +12,7 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 _Actualizado: 2026-12-13._
 
-**Fase 1 en curso** (aprobada por el usuario el 2026-12-12): 8 de 10 tareas hechas. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 en curso** (aprobada por el usuario el 2026-12-12): 9 de 10 tareas hechas. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Tarea | Estado | Dónde |
 | --- | --- | --- |
@@ -23,15 +23,15 @@ _Actualizado: 2026-12-13._
 | 1.5 Herramientas de calidad | ✅ | lints, cargo-deny, ESLint, Prettier, Vitest |
 | 1.6 CI GitHub Actions | ✅ | PR #1 |
 | 1.7 `ping` + heartbeat por `Channel` | ✅ | PR #3 (`7a0d0af`) |
-| 1.8 Logs con `tracing` | ✅ hecha, PR pendiente | rama `feat/logging` |
-| 1.9 README, CHANGELOG, REQUIREMENTS | 🔄 parcial, **siguiente** | ROADMAP, ARCHITECTURE y TESTING ya existen |
-| 1.10 Línea base de consumo | ⏳ | depende de la 1.7 |
+| 1.8 Logs con `tracing` | ✅ | PR #4 (`8cc9eb8`) |
+| 1.9 Documentación inicial (8 archivos) | ✅ hecha, PR pendiente | rama `docs/initial-docs` |
+| 1.10 Línea base de consumo | ⏳ **siguiente** | antes, cerrar D5 |
 
 **Al retomar, en este orden:**
 
-1. Mirar el PR de la tarea 1.8 (rama `feat/logging`; `gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
-2. Siguiente tarea: **1.9**, primera versión de `README.md` (incluir la licencia dual, que GitHub no detecta), `CHANGELOG.md` y `docs/REQUIREMENTS.md`.
-3. Luego la **1.10** (línea base de consumo de la app vacía, procedimiento en `docs/TESTING.md`). Antes, cerrar **D5** (objetivos de consumo) con el usuario.
+1. Mirar el PR de la tarea 1.9 (rama `docs/initial-docs`; `gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
+2. Cerrar **D5** (objetivos de consumo) con el usuario. Propuesta: backend < 1 % de CPU y < 40 MB de RSS a 1 Hz; app completa con la UI visible < 3 % de CPU.
+3. Siguiente tarea: **1.10**, línea base de consumo de la app vacía (RSS y CPU del proceso Rust y de los `msedgewebview2.exe` por separado), con el portátil enchufado y el mismo plan de energía. Resultados en `docs/TESTING.md`. Con ella termina la Fase 1.
 4. **La Fase 2 no empieza sin aprobación explícita del usuario.**
 
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
@@ -221,7 +221,7 @@ Problemas que ya ocurrieron y cómo evitarlos:
 | `Channel::send` tras recargar la página | Sigue devolviendo `Ok` sin receptor | Cancelación explícita en cada stream (ver Concurrencia) |
 | CSP en `tauri dev` | No se aplica | Verificarla con el build embebido (`scripts/check-csp.mjs`) |
 | npm 11 `allowScripts` | Bloquea los scripts de instalación de 4 paquetes y hace fallar `ng add` | No hacen falta; `npm install -D` + `ng generate <pkg>:ng-add` |
-| Licencia en GitHub | El detector no reconoce la licencia dual (dos archivos) | Válida igualmente; el README la indicará (1.9) |
+| Licencia en GitHub | El detector no reconoce la licencia dual (dos archivos) | Válida igualmente; el README lo explica |
 | Crates duplicados (windows-sys, syn…) | Vienen del árbol de Tauri | `cargo deny` solo avisa |
 | Protección de rama | `main` no exige checks: GitHub permite fusionar con el CI en curso | Fusionar solo con el CI en verde; valorar activarla |
 | CI del PR #1 ejecutado dos veces | Dos eventos `pull_request` sobre el mismo commit; no es un problema de configuración | Vigilar si se repite |
@@ -255,7 +255,7 @@ Aprobado el 2026-12-12 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)):
 
 `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DATABASE.md`, `docs/TESTING.md`, `docs/adr/`.
 
-Ya existen: `CLAUDE.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md` (lo implementado frente a lo planificado), `docs/TESTING.md` (checks, pruebas y verificación en la ventana real con `scripts/`), `docs/adr/0001–0004`. Faltan (tarea 1.9): `README.md`, `CHANGELOG.md`, `docs/REQUIREMENTS.md` y `docs/DATABASE.md` (este último en la tarea 4.1).
+Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: el esquema definitivo se escribe en la tarea 4.1. `docs/REQUIREMENTS.md` define cada métrica como **propuesta**: cada tarea de recolector (2.3–2.7) la confirma con su fuente real y el resultado de la comparación con el Administrador de tareas. `CHANGELOG.md` sigue Keep a Changelog: cada PR con cambios visibles añade una línea en «Sin publicar».
 
 `docs/ARCHITECTURE.md` y `docs/TESTING.md` se actualizan cuando cambia lo implementado o se añaden pruebas.
 

@@ -1,0 +1,28 @@
+# Changelog
+
+Todos los cambios relevantes de SystemPulse se registran en este archivo.
+
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/). Mientras no haya una versión publicada, todo se acumula en «Sin publicar». La primera versión será la **v0.1.0** (MVP, al terminar la Fase 4).
+
+Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien desarrolla añade una línea en «Sin publicar», en la sección que corresponda (Añadido, Cambiado, Corregido, Eliminado, Seguridad).
+
+## [Sin publicar]
+
+### Añadido
+
+- Ventana de escritorio con Tauri 2 y frontend Angular 22 (zoneless, signals), con CSP restrictiva y capabilities mínimas (tarea 1.4).
+- Comando `ping` y canal de heartbeat: primera comunicación entre Angular y Rust, tanto petición/respuesta como streaming desde el backend (tarea 1.7, [#3](https://github.com/Junix1717/systempulse/pull/3)).
+- Logs estructurados con `tracing` en `%LOCALAPPDATA%\SystemPulse\logs`: un archivo por día (se conservan 14), escritura sin bloquear, filtro con `SYSTEMPULSE_LOG` y registro de los `panic` (tarea 1.8, [#4](https://github.com/Junix1717/systempulse/pull/4)).
+- Workspace de Cargo con el núcleo `systempulse-core`, independiente de Tauri (tarea 1.3, [ADR 0001](docs/adr/0001-workspace-core-separado.md)).
+- Herramientas de calidad: rustfmt, clippy con lints estrictos (`unsafe` y `println!` prohibidos), cargo-deny, ESLint, Prettier y Vitest (tarea 1.5).
+- CI en GitHub Actions sobre `windows-latest`, con las actions fijadas por SHA (tarea 1.6, [#1](https://github.com/Junix1717/systempulse/pull/1)).
+- Script de comprobación del entorno de desarrollo `docs/setup-check.ps1` (tarea 1.1).
+- Scripts de verificación de la ventana real por CDP en `scripts/` (heartbeat y CSP).
+- Documentación: README, CHANGELOG, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING y ADR 0001–0004.
+- Licencia dual MIT OR Apache-2.0 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)).
+
+### Corregido
+
+- Cada recarga de la página dejaba un hilo de heartbeat huérfano, porque `Channel::send` sigue devolviendo `Ok` sin receptor. Ahora solo hay un heartbeat activo (tarea 1.7, antes de publicarse).
+
+[Sin publicar]: https://github.com/Junix1717/systempulse/commits/main

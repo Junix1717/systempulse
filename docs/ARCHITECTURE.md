@@ -97,8 +97,9 @@ systempulse/
 ├─ src/                    # Angular: app/, app/core/tauri/, index.html, styles.scss
 ├─ public/
 ├─ scripts/                # verificación de la ventana real por CDP (ver TESTING.md)
-├─ docs/                   # BRIEF, PHASE0, ROADMAP, ARCHITECTURE, TESTING, adr/, setup-check.ps1
+├─ docs/                   # BRIEF, PHASE0, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING, adr/, setup-check.ps1
 ├─ .github/workflows/ci.yml
+├─ README.md, CHANGELOG.md, CLAUDE.md, LICENSE-MIT, LICENSE-APACHE
 └─ package.json, angular.json, tsconfig*.json, eslint.config.js, .prettierrc
 ```
 
