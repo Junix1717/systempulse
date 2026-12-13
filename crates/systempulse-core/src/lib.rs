@@ -4,7 +4,9 @@
 //! muestreo, el almacenamiento en SQLite y, más adelante, el análisis.
 //! No depende de Tauri (ADR 0001): la app de escritorio lo usa como una librería más.
 //!
-//! Los módulos se añaden en la Fase 2, cuando cada uno tenga contenido real.
+//! Los módulos se añaden cuando cada uno tiene contenido real.
+
+pub mod paths;
 
 /// Versión del núcleo, tomada de `Cargo.toml` en tiempo de compilación.
 ///

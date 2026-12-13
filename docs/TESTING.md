@@ -1,6 +1,6 @@
 # Estrategia de pruebas de SystemPulse
 
-_Última actualización: 2026-12-13 (fin de la tarea 1.7)._
+_Última actualización: 2026-12-13 (fin de la tarea 1.8)._
 
 ## Principios
 
@@ -32,6 +32,9 @@ npm run build
 | Prueba | Archivo | Qué verifica |
 | --- | --- | --- |
 | Doc-test de `VERSION` | `crates/systempulse-core/src/lib.rs` | La versión tiene formato semver |
+| `data_dir_is_inside_local_app_data`, `data_dir_is_none_without_local_app_data`, `logs_dir_is_inside_data_dir` | `crates/systempulse-core/src/paths.rs` | Las rutas salen de `LOCALAPPDATA`; sin la variable (o vacía) se devuelve `None`, no una ruta relativa |
+| `writes_events_to_a_daily_log_file` | `src-tauri/src/logging.rs` | El appender crea la carpeta y el archivo `systempulse.AAAA-MM-DD.log`, con el mensaje y sus campos y sin códigos ANSI |
+| `default_filter_keeps_own_events_and_drops_noisy_dependencies`, `env_filter_overrides_the_default`, `invalid_env_filter_falls_back_to_default` | ídem | Filtro de niveles por defecto y con `SYSTEMPULSE_LOG` (válido e inválido) |
 | `ping_includes_core_version` | `src-tauri/src/commands/system.rs` | `ping` incluye la versión del núcleo |
 | `ticker_emits_consecutive_values_and_stops_when_emit_fails` | ídem | El ticker emite 0, 1, 2… y se detiene cuando el envío falla |
 | `ticker_does_not_accumulate_delay` | ídem | La temporización por deadline no acumula retraso (~240 ms frente a ~400 ms si lo acumulara) |
@@ -70,8 +73,12 @@ node scripts/check-csp.mjs 9222
 node scripts/verify-heartbeat.mjs 9222 --reloads 3
 (Get-Process -Id $app.Id).Threads.Count   # debe mantenerse estable entre recargas
 
-# 4. Cerrar
-Stop-Process -Id $app.Id
+# 4. Cerrar de forma ordenada (como el botón de cerrar), para que se escriba el
+#    último log. Stop-Process mata el proceso sin pasar por RunEvent::Exit.
+$app.CloseMainWindow(); $app.WaitForExit(10000)
+
+# 5. Revisar el log: debe tener "SystemPulse starting" y "SystemPulse exiting"
+Get-Content "$env:LOCALAPPDATA\SystemPulse\logs\systempulse.*.log" -Tail 20
 ```
 
 Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con la misma variable de entorno.
@@ -88,6 +95,7 @@ Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con
 | Fecha | Tarea | Resultado |
 | --- | --- | --- |
 | 2026-12-13 | 1.4 | `tauri dev` y build embebido: Angular renderiza, sin errores; RSS del proceso Rust ~30 MB. CSP activa (inline bloqueado) |
+| 2026-12-13 | 1.8 | Build embebido: se crea `systempulse.2026-12-13.log` al arrancar; registra arranque, `ping`, relevo de heartbeat tras recargar (`generation=1` se detiene al arrancar la 2) y `exiting` al cerrar con `CloseMainWindow` (salida con código 0) |
 | 2026-12-13 | 1.7 | `ping` OK; contador +3 en 3,0 s (dev y embebido); tras 3 recargas, hilos estables (12 en dev). Antes de la corrección: +1 hilo por recarga |
 
 ## Mediciones de consumo

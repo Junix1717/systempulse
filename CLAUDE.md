@@ -12,7 +12,7 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 _Actualizado: 2026-12-13._
 
-**Fase 1 en curso** (aprobada por el usuario el 2026-12-12): 7 de 10 tareas hechas. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 en curso** (aprobada por el usuario el 2026-12-12): 8 de 10 tareas hechas. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Tarea | Estado | Dónde |
 | --- | --- | --- |
@@ -22,16 +22,16 @@ _Actualizado: 2026-12-13._
 | 1.4 Angular 22 + Tauri 2 | ✅ | `npm run tauri dev` abre la ventana |
 | 1.5 Herramientas de calidad | ✅ | lints, cargo-deny, ESLint, Prettier, Vitest |
 | 1.6 CI GitHub Actions | ✅ | PR #1 |
-| 1.7 `ping` + heartbeat por `Channel` | ✅ hecha, **PR #3 abierto** | rama `feat/ipc-heartbeat` |
-| 1.8 Logs con `tracing` | ⏳ siguiente | |
-| 1.9 README, CHANGELOG, REQUIREMENTS, DATABASE | 🔄 parcial | ROADMAP, ARCHITECTURE y TESTING ya existen |
+| 1.7 `ping` + heartbeat por `Channel` | ✅ | PR #3 (`7a0d0af`) |
+| 1.8 Logs con `tracing` | ✅ hecha, PR pendiente | rama `feat/logging` |
+| 1.9 README, CHANGELOG, REQUIREMENTS | 🔄 parcial, **siguiente** | ROADMAP, ARCHITECTURE y TESTING ya existen |
 | 1.10 Línea base de consumo | ⏳ | depende de la 1.7 |
 
 **Al retomar, en este orden:**
 
-1. Mirar el **PR #3** (https://github.com/Junix1717/systempulse/pull/3): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después cambiar en ROADMAP la referencia de la 1.7 («rama `feat/ipc-heartbeat`») por «PR #3» y el commit de la fusión.
-2. Siguiente tarea: **1.8**, logs con `tracing` + `tracing-subscriber` + `tracing-appender`, con rotación en `%LOCALAPPDATA%\SystemPulse\logs`. Criterio: se crea el archivo de log. No hay que usar `println!` (lo prohíbe un lint).
-3. Luego la 1.9 (documentos que faltan) y la 1.10 (medir consumo; antes, cerrar D5 con el usuario).
+1. Mirar el PR de la tarea 1.8 (rama `feat/logging`; `gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
+2. Siguiente tarea: **1.9**, primera versión de `README.md` (incluir la licencia dual, que GitHub no detecta), `CHANGELOG.md` y `docs/REQUIREMENTS.md`.
+3. Luego la **1.10** (línea base de consumo de la app vacía, procedimiento en `docs/TESTING.md`). Antes, cerrar **D5** (objetivos de consumo) con el usuario.
 4. **La Fase 2 no empieza sin aprobación explícita del usuario.**
 
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
@@ -148,7 +148,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 ### Almacenamiento
 
-- Ruta: `%LOCALAPPDATA%\SystemPulse\systempulse.db`. Logs en `%LOCALAPPDATA%\SystemPulse\logs`. Nada sale del equipo.
+- Ruta: `%LOCALAPPDATA%\SystemPulse\systempulse.db`. Logs en `%LOCALAPPDATA%\SystemPulse\logs` (un archivo por día UTC, 14 días; filtro con la variable `SYSTEMPULSE_LOG`). Ambas rutas salen de `systempulse_core::paths`. Nada sale del equipo.
 - `journal_mode=WAL`, `synchronous=NORMAL`, `temp_store=MEMORY`, `foreign_keys=ON`; `WITHOUT ROWID` con PK compuesta.
 - Downsampling por niveles: crudo (48 h) → 1 min (30 d) → 1 h (365 d). Retención por rangos de `ts`; `VACUUM` incremental semanal. Todo dentro del hilo escritor.
 - Timestamps `INTEGER` en ms Unix UTC; la zona horaria solo en la UI.

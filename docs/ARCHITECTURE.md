@@ -2,7 +2,7 @@
 
 Describe la arquitectura **implementada hoy** y la planificada. El razonamiento completo (alternativas, riesgos, flujo de datos y estrategia de concurrencia) está en [PHASE0.md](PHASE0.md) §4–§9. Las decisiones cerradas están en [docs/adr/](adr/).
 
-_Última actualización: 2026-12-13 (fin de la tarea 1.7)._
+_Última actualización: 2026-12-13 (fin de la tarea 1.8)._
 
 ## Visión general
 
@@ -35,6 +35,7 @@ Hexagonal ligera en tres capas:
 | Elemento | Estado |
 | --- | --- |
 | `VERSION` (constante desde `Cargo.toml`) | ✅ Implementado y usado por `ping` |
+| `paths`: `data_dir()` y `logs_dir()` (`%LOCALAPPDATA%\SystemPulse`) | ✅ Tarea 1.8. Devuelven `Option` en lugar de hacer `panic` si falta `LOCALAPPDATA` |
 | `model`, `collect`, `engine`, `store`, `config`, `error` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
 | `analysis` | ⏳ v0.2+ |
 
@@ -46,7 +47,7 @@ Hexagonal ligera en tres capas:
 | `ping` → `"pong · systempulse-core <versión>"` | `src/commands/system.rs` | ✅ (tarea 1.7) |
 | `start_heartbeat(on_tick: Channel<u64>)` | `src/commands/system.rs` | ✅ (tarea 1.7). Es una prueba temporal del streaming |
 | `HeartbeatState` (generación `Arc<AtomicU64>`) | `src/commands/system.rs` | ✅ Garantiza un único heartbeat activo |
-| Logs con `tracing` | — | ⏳ Tarea 1.8 |
+| Logs con `tracing`: archivo diario (14 días) escrito en un hilo aparte, consola en debug, filtro `SYSTEMPULSE_LOG`, hook de `panic`, vaciado en `RunEvent::Exit` | `src/logging.rs`, `src/lib.rs` | ✅ (tarea 1.8) |
 | Puente bus → `Channel`, suscripciones | — | ⏳ Tareas 2.9 y 3.3 |
 | Configuración: ventana 1280×800 (mínimo 960×600), CSP restrictiva, capabilities `core:default` | `tauri.conf.json`, `capabilities/default.json` | ✅ |
 
@@ -89,10 +90,10 @@ systempulse/
 ├─ Cargo.toml              # workspace: members crates/*, src-tauri; lints; deps compartidas
 ├─ rust-toolchain.toml     # stable + rustfmt + clippy
 ├─ rustfmt.toml, deny.toml
-├─ crates/systempulse-core/src/lib.rs
+├─ crates/systempulse-core/src/{lib.rs, paths.rs}
 ├─ src-tauri/
 │  ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/, icons/
-│  └─ src/{main.rs, lib.rs, commands/{mod.rs, system.rs}}
+│  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
 ├─ src/                    # Angular: app/, app/core/tauri/, index.html, styles.scss
 ├─ public/
 ├─ scripts/                # verificación de la ventana real por CDP (ver TESTING.md)
@@ -109,6 +110,7 @@ La estructura objetivo completa está en PHASE0 §6.
 | --- | --- | --- |
 | `tauri` 2.13, `tauri-build` 2.8 | src-tauri | Shell de escritorio e IPC (stack acordado) |
 | `systempulse-core` (ruta) | src-tauri | Núcleo propio |
+| `tracing` 0.1, `tracing-subscriber` 0.3, `tracing-appender` 0.2 | src-tauri | Logs estructurados, filtro por nivel, archivo rotativo sin bloquear (tarea 1.8). `tracing-subscriber` también recoge los logs de Tauri (crate `log`) |
 | Angular 22, RxJS, tslib | frontend | Stack acordado |
 | `@tauri-apps/api` 2.13 | frontend | `invoke` y `Channel` |
 | `@tauri-apps/cli` 2.13 (dev) | npm | CLI de Tauri, con versión fijada en el lockfile |
