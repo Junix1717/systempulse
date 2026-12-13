@@ -2,7 +2,7 @@
 
 Describe la arquitectura **implementada hoy** y la planificada. El razonamiento completo (alternativas, riesgos, flujo de datos y estrategia de concurrencia) está en [PHASE0.md](PHASE0.md) §4–§9. Las decisiones cerradas están en [docs/adr/](adr/).
 
-_Última actualización: 2026-12-13 (tarea 2.5)._
+_Última actualización: 2026-12-13 (tarea 2.6)._
 
 ## Visión general
 
@@ -41,7 +41,8 @@ Hexagonal ligera en tres capas:
 | `collect::CpuCollector`, `collect::static_info` | ✅ Tarea 2.3. Uso (`% Processor Time`), frecuencia nominal y frecuencia efectiva estimada por PDH; los contadores de frecuencia son opcionales (`null` si faltan); datos fijos con sysinfo + PDH (base por núcleo, P/E) |
 | `collect::MemoryCollector` | ✅ Tarea 2.4. Total, disponible y commit con `GetPerformanceInfo`; archivo de paginación con `EnumPageFilesW` (`null` si falla). No usa sysinfo: su *swap* no es el archivo de paginación |
 | `collect::DiskCollector` | ✅ Tarea 2.5. Sobre `sysinfo` `Disks` (feature `disk`): volúmenes con punto de montaje, capacidad, tipo y bytes acumulados de E/S por volumen; las tasas con `rate_per_sec`, guardando la lectura anterior por `id`. La lista se reconstruye en cada muestra. Sin `unsafe` propio |
-| `collect::pdh`, `collect::power` y `collect::psapi` (privados) | ✅ Tareas 2.3 y 2.4. **Únicos módulos con `unsafe`**. `psapi` envuelve `GetPerformanceInfo` y `EnumPageFilesW` (con una función de retorno) y convierte páginas a bytes. `power` lee la base por núcleo (`CallNtPowerInformation` → `MaxMhz`). En `pdh`, `PdhQuery` es dueño del handle y lo cierra en `Drop`; los contadores se identifican con `CounterId`. No es `Send` (lo resolverá el sampler, 2.8) |
+| `collect::NetworkCollector` | ✅ Tarea 2.6. Interfaces de `GetIfTable2` filtradas por `HardwareInterface`, no filtro NDIS, no loopback y `Up`; `id` = GUID. Tasas con `rate_per_sec`, guardando la lectura anterior por GUID. No usa sysinfo `network` (filtro heurístico, alias renombrable) |
+| `collect::pdh`, `collect::power`, `collect::psapi` y `collect::iphlp` (privados) | ✅ Tareas 2.3, 2.4 y 2.6. **Únicos módulos con `unsafe`**. `iphlp` lee `GetIfTable2` y libera la tabla con `FreeMibTable` en un `Drop`. `psapi` envuelve `GetPerformanceInfo` y `EnumPageFilesW` (con una función de retorno) y convierte páginas a bytes. `power` lee la base por núcleo (`CallNtPowerInformation` → `MaxMhz`). En `pdh`, `PdhQuery` es dueño del handle y lo cierra en `Drop`; los contadores se identifican con `CounterId`. No es `Send` (lo resolverá el sampler, 2.8) |
 | `error`: `CollectError` (`Os`, `Unavailable`) | ✅ Tarea 2.2. `Err` solo si no se produjo nada; los fallos parciales son campos `None` |
 | `engine`, `store`, `config` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
 | `analysis` | ⏳ v0.2+ |
@@ -88,7 +89,7 @@ Hay dos patrones, y los dos están probados en la ventana real:
   - Solo se aplica con el frontend embebido, no en `tauri dev`.
   - Verificada con `scripts/check-csp.mjs` (ver [TESTING.md](TESTING.md)).
 - **Sin privilegios:** la app corre como usuario estándar y no usa drivers de kernel (ADR 0002).
-- **`unsafe` prohibido por defecto** (`[workspace.lints]`). Solo se permite en `collect/pdh.rs`, `collect/power.rs` y `collect/psapi.rs` (y en el futuro, DXGI) con `#![allow(unsafe_code)]` y un comentario `// SAFETY:` en cada bloque.
+- **`unsafe` prohibido por defecto** (`[workspace.lints]`). Solo se permite en `collect/pdh.rs`, `collect/power.rs`, `collect/psapi.rs` y `collect/iphlp.rs` (y en el futuro, DXGI) con `#![allow(unsafe_code)]` y un comentario `// SAFETY:` en cada bloque.
 
 ## Estructura del repositorio (actual)
 
@@ -99,13 +100,13 @@ systempulse/
 ├─ rustfmt.toml, deny.toml
 ├─ .cargo/config.toml     # variables de ts-rs (carpeta de salida, u64 como number)
 ├─ crates/systempulse-core/src/{lib.rs, paths.rs, error.rs, model/, collect/}
-├─ crates/systempulse-core/{tests/{cpu,memory,disk}.rs, examples/{cpu,memory,disk}_probe.rs}
+├─ crates/systempulse-core/{tests/{cpu,memory,disk,network}.rs, examples/{cpu,memory,disk,network}_probe.rs}
 ├─ src-tauri/
 │  ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/, icons/
 │  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
 ├─ src/                    # Angular: app/, app/core/{tauri, generated}/, index.html, styles.scss
 ├─ public/
-├─ scripts/                # verificación por CDP, medición de consumo y comparación de CPU, memoria y discos (ver TESTING.md)
+├─ scripts/                # verificación por CDP, medición de consumo y comparación de CPU, memoria, discos y red (ver TESTING.md)
 ├─ docs/                   # BRIEF, PHASE0, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING, adr/, setup-check.ps1
 ├─ .github/workflows/ci.yml
 ├─ README.md, CHANGELOG.md, CLAUDE.md, LICENSE-MIT, LICENSE-APACHE
@@ -121,8 +122,8 @@ La estructura objetivo completa está en PHASE0 §6.
 | `tauri` 2.13, `tauri-build` 2.8 | src-tauri | Shell de escritorio e IPC (stack acordado) |
 | `systempulse-core` (ruta) | src-tauri | Núcleo propio |
 | `thiserror` 2 | systempulse-core | Errores tipados (`CollectError`) sin `Box<dyn Error>` (tarea 2.2). Ya estaba en el árbol |
-| `sysinfo` 0.40 (`system`, `disk`) | systempulse-core | Modelo de CPU, núcleos, versión de Windows, hostname, RAM total (tarea 2.3); volúmenes, capacidad, tipo y E/S por volumen (feature `disk`, tarea 2.5); luego red y procesos. La memoria no sale de sysinfo (tarea 2.4). Exige Rust 1.95 |
-| `windows` 0.62 (`Win32_System_Performance`, `_Power`, `_ProcessStatus`, `_Threading`) | systempulse-core (solo Windows) | PDH y `CallNtPowerInformation` (tarea 2.3); `GetPerformanceInfo` y `EnumPageFilesW` (tarea 2.4). Misma versión y features que ya activa sysinfo: no compila nada nuevo |
+| `sysinfo` 0.40 (`system`, `disk`) | systempulse-core | Modelo de CPU, núcleos, versión de Windows, hostname, RAM total (tarea 2.3); volúmenes, capacidad, tipo y E/S por volumen (feature `disk`, tarea 2.5); luego procesos. Ni la memoria (tarea 2.4) ni la red (tarea 2.6) salen de sysinfo. Exige Rust 1.95 |
+| `windows` 0.62 (`Win32_NetworkManagement_IpHelper`, `_Ndis`, `Win32_System_Performance`, `_Power`, `_ProcessStatus`, `_Threading`) | systempulse-core (solo Windows) | PDH y `CallNtPowerInformation` (tarea 2.3); `GetPerformanceInfo` y `EnumPageFilesW` (tarea 2.4); `GetIfTable2` (tarea 2.6). Misma versión y features que ya activa sysinfo: no compila nada nuevo |
 | `serde` 1 (`derive`), `ts-rs` 12 | systempulse-core | Serialización a JSON para el IPC y generación de los tipos TS (tarea 2.1). `serde_json` solo en pruebas |
 | `tracing` 0.1, `tracing-subscriber` 0.3, `tracing-appender` 0.2 | src-tauri | Logs estructurados, filtro por nivel, archivo rotativo sin bloquear (tarea 1.8). `tracing-subscriber` también recoge los logs de Tauri (crate `log`) |
 | Angular 22, RxJS, tslib | frontend | Stack acordado |

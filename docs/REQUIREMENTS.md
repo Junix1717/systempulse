@@ -149,11 +149,26 @@ Las unidades extraíbles aparecen y desaparecen: la lista se reconstruye en cada
 
 ### Red (RF-05)
 
-| Métrica | Definición propuesta | Fuente propuesta | Referencia para comparar |
+Definiciones **confirmadas en la tarea 2.6** (`systempulse_core::collect::NetworkCollector`, sobre `GetIfTable2`). Validadas en el equipo de desarrollo (Wi-Fi Realtek RTL8852BE, Windows 11 Home 26300); no se generalizan a otros equipos.
+
+| Métrica | Definición | Fuente | Referencia para comparar |
 | --- | --- | --- | --- |
-| Interfaces | Adaptadores activos, **excluyendo** los virtuales (Hyper-V, VPN, loopback). El filtro se documentará en la tarea 2.6 | `sysinfo` `Networks` | Administrador de tareas → Wi-Fi/Ethernet |
-| Recepción y envío (B/s) | Tasa a partir de los contadores acumulados | `sysinfo` `Networks` | «Recibir» y «Enviar» (el Administrador de tareas los muestra en bits/s) |
-| Totales (bytes) | Bytes recibidos y enviados desde el arranque del sistema | `sysinfo` `Networks` | Estado del adaptador en Windows |
+| Interfaces | Las que Windows marca como **de hardware** (`HardwareInterface`), que no son filtros NDIS ni loopback y están **activas** (`OperStatus = Up`). `id` = GUID de la interfaz (no cambia al renombrarla); `name` = nombre visible (`Wi-Fi`); `adapter` = fabricante y modelo | `GetIfTable2` → `MIB_IF_ROW2` | Administrador de tareas → Wi-Fi/Ethernet; `Get-NetAdapter` |
+| Recepción y envío (B/s) | Tasa en el último intervalo a partir de los totales. `null` en la primera muestra de una interfaz o si el contador retrocede | `InOctets`, `OutOctets` → `rate_per_sec` | «Recibir» y «Enviar»; PDH `Network Interface\Bytes Received/Sent/sec`. **El Administrador de tareas los muestra en bits/s**: la UI multiplicará por 8 |
+| Totales (bytes) | Recibidos y enviados desde que arrancó el sistema o se activó la interfaz | `InOctets`, `OutOctets` (64 bits) | `Get-NetAdapterStatistics` |
+
+**Filtro de interfaces virtuales:** sin listas de nombres. En el equipo de desarrollo hay 15 adaptadores (WAN Miniport, Wi-Fi Direct, Teredo, 6to4, Kernel Debug…) y solo la Wi-Fi pasa el filtro. Tres miniport WAN están `Up`, así que el estado no basta: hace falta `HardwareInterface`. Hyper-V (`vEthernet`) y las VPN no son de hardware según Windows; no se han podido probar porque este equipo no los tiene (Windows 11 Home, sin Hyper-V).
+
+**Por qué no `sysinfo` `Networks`:** su filtro es heurístico (velocidad de enlace, MAC y GUID único) y dejaría pasar adaptadores virtuales con MAC, e identifica las interfaces por su alias, que el usuario puede renombrar. Compilaría los mismos módulos de `windows` (más WinSock).
+
+**Validación automática** (`scripts/network-compare.ps1` y la prueba de integración; detalle en [TESTING.md](TESTING.md)):
+
+| Comprobación | Resultado |
+| --- | --- |
+| Interfaces listadas = de hardware y `Up` según `Get-NetAdapter` | 1 de 15 ✅ |
+| Totales frente a `Get-NetAdapterStatistics` | 0 KB de diferencia ✅ |
+| Tráfico de prueba (pings al router, ~11,5 MB por sentido): aparece en la interfaz activa (criterio de aceptación de la 2.6) | 14,4 MB recibidos, 12,9 MB enviados ✅ |
+| Recibido y enviado en la ventana frente a PDH `Network Interface` | 2,1 % y 1,7 % ✅ |
 
 ### Procesos (RF-06)
 

@@ -4,13 +4,17 @@
 //! implementa [`Collector`]. El sampler (tarea 2.8) es el único dueño de todos
 //! ellos y los llama una vez por ciclo con el mismo [`SampleContext`].
 
-// Los recolectores leen APIs de Windows (PDH, psapi): solo se compilan ahí.
+// Los recolectores leen APIs de Windows (PDH, psapi, IP Helper): solo se compilan ahí.
 #[cfg(windows)]
 mod cpu;
 #[cfg(windows)]
 mod disk;
 #[cfg(windows)]
+mod iphlp;
+#[cfg(windows)]
 mod memory;
+#[cfg(windows)]
+mod network;
 #[cfg(windows)]
 mod pdh;
 #[cfg(windows)]
@@ -29,6 +33,8 @@ pub use cpu::CpuCollector;
 pub use disk::DiskCollector;
 #[cfg(windows)]
 pub use memory::MemoryCollector;
+#[cfg(windows)]
+pub use network::NetworkCollector;
 #[cfg(windows)]
 pub use power::processor_base_mhz;
 pub use rate::rate_per_sec;
