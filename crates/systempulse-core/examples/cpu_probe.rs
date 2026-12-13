@@ -1,5 +1,8 @@
 //! Muestra en la consola lo que mide el recolector de CPU, una vez por segundo,
 //! para compararlo a ojo con el Administrador de tareas (pestaña Rendimiento → CPU).
+//! La «Velocidad» del Administrador de tareas es la nominal; la efectiva es una
+//! estimación que refleja el turbo y el throttling. Para una comparación
+//! segundo a segundo, `scripts/cpu-compare.ps1` (ver `docs/TESTING.md`).
 //!
 //! ```powershell
 //! cargo run -p systempulse-core --example cpu_probe -- 30
@@ -58,9 +61,10 @@ fn main() {
                     .map(|pct| pct.map_or_else(|| "--".to_owned(), |pct| format!("{pct:.0}")))
                     .collect();
                 println!(
-                    "{n:>3}s  uso {:>5} %  velocidad {:>5} MHz  por núcleo [{}]",
+                    "{n:>3}s  uso {:>5} %  velocidad nominal {:>5} MHz  efectiva (estimada) {:>5} MHz  por núcleo [{}]",
                     m.total_pct
                         .map_or_else(|| "--".to_owned(), |pct| format!("{pct:.1}")),
+                    show(m.nominal_freq_mhz),
                     show(m.effective_freq_mhz),
                     cores.join(" ")
                 );

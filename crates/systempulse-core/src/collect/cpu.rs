@@ -2,15 +2,23 @@
 //!
 //! | Métrica | Fuente |
 //! | --- | --- |
-//! | Uso total y por núcleo | PDH `Processor Information\% Processor Utility`, recortado a 0–100 |
-//! | Frecuencia efectiva | PDH `% Processor Performance` (`_Total`) × **media** de las bases por núcleo |
+//! | Uso total y por procesador lógico | PDH `Processor Information\% Processor Time`, recortado a 0–100 |
+//! | Frecuencia nominal | PDH `Processor Information(_Total)\Processor Frequency` |
+//! | Frecuencia efectiva (estimada) | PDH `% Processor Performance` (`_Total`) × **media** de las bases por núcleo |
 //! | Base por núcleo | `CallNtPowerInformation` → `MaxMhz` (ver [`power`](super::power)) |
 //!
-//! **Por qué `% Processor Utility` y no `% Processor Time`** (lo que usa
-//! sysinfo): el segundo solo cuenta el tiempo no ocioso; el primero lo escala
-//! además por la frecuencia real frente a la base, y es lo que muestra el
-//! Administrador de tareas desde Windows 8. Con carga y turbo se separaron hasta
-//! 11 puntos en el equipo de desarrollo (medición en `docs/REQUIREMENTS.md`).
+//! **Validación** (`docs/TESTING.md`; i7-1255U con Windows 11 Home 26300, sin
+//! generalizar a otros equipos): el «Uso» del Administrador de tareas coincide
+//! con `% Processor Time` (error medio 1,3 puntos, máximo 2,6) y su «Velocidad»
+//! con la frecuencia nominal (error ≤ 1,2 %). `% Processor Utility`, que escala
+//! el tiempo por la frecuencia, se separó hasta 18 puntos con la CPU por debajo
+//! de su base y por eso se descartó.
+//!
+//! **Las dos frecuencias:** la nominal es la que muestra el Administrador de
+//! tareas, pero no refleja el turbo ni el throttling (se quedó en 1366 MHz con
+//! la CPU entre 950 y 2200 MHz). La efectiva es una **estimación** a partir del
+//! rendimiento medio; sirve como indicio de turbo o throttling, no como medida
+//! exacta del reloj, y no se ha contrastado con una herramienta externa.
 
 use tracing::{info, warn};
 
@@ -20,9 +28,10 @@ use super::{Collector, SampleContext};
 use crate::error::CollectError;
 use crate::model::CpuMetrics;
 
-const TOTAL_UTILITY: &str = r"\Processor Information(_Total)\% Processor Utility";
-const CORE_UTILITY: &str = r"\Processor Information(*)\% Processor Utility";
+const TOTAL_TIME: &str = r"\Processor Information(_Total)\% Processor Time";
+const CORE_TIME: &str = r"\Processor Information(*)\% Processor Time";
 const TOTAL_PERFORMANCE: &str = r"\Processor Information(_Total)\% Processor Performance";
+const TOTAL_FREQUENCY: &str = r"\Processor Information(_Total)\Processor Frequency";
 
 /// Recolector de [`CpuMetrics`].
 ///
@@ -31,9 +40,12 @@ const TOTAL_PERFORMANCE: &str = r"\Processor Information(_Total)\% Processor Per
 #[derive(Debug)]
 pub struct CpuCollector {
     query: PdhQuery,
-    total_utility: CounterId,
-    core_utility: CounterId,
-    total_performance: CounterId,
+    total_time: CounterId,
+    core_time: CounterId,
+    /// Contadores de frecuencia: si no existen en el equipo, el campo es `None`
+    /// (`null`) en cada muestra, nunca 0, y el uso se sigue midiendo.
+    total_performance: Option<CounterId>,
+    total_frequency: Option<CounterId>,
     /// Media de las bases por núcleo, para la frecuencia efectiva.
     mean_base_mhz: Option<f64>,
     /// Campos que fallaron en la muestra anterior: así un contador roto deja un
@@ -45,7 +57,8 @@ pub struct CpuCollector {
 struct Failing {
     total: bool,
     per_core: bool,
-    frequency: bool,
+    effective: bool,
+    nominal: bool,
 }
 
 impl CpuCollector {
@@ -53,13 +66,16 @@ impl CpuCollector {
     ///
     /// # Errors
     ///
-    /// [`CollectError::Os`] si no se puede abrir la consulta o falta alguno de
-    /// los contadores de uso.
+    /// [`CollectError::Os`] si no se puede abrir la consulta o faltan los
+    /// contadores de uso. Si faltan los de frecuencia, esos campos quedan a
+    /// `None` con un `warn!`.
     pub fn new() -> Result<Self, CollectError> {
         let mut query = PdhQuery::open()?;
-        let total_utility = query.add_counter(TOTAL_UTILITY)?;
-        let core_utility = query.add_counter(CORE_UTILITY)?;
-        let total_performance = query.add_counter(TOTAL_PERFORMANCE)?;
+        let total_time = query.add_counter(TOTAL_TIME)?;
+        let core_time = query.add_counter(CORE_TIME)?;
+        let total_performance =
+            optional_counter(&mut query, TOTAL_PERFORMANCE, "frecuencia efectiva");
+        let total_frequency = optional_counter(&mut query, TOTAL_FREQUENCY, "frecuencia nominal");
         let mean_base_mhz = match processor_base_mhz() {
             Ok(bases) => mean_base_mhz(&bases),
             Err(err) => {
@@ -70,9 +86,10 @@ impl CpuCollector {
         query.collect()?;
         Ok(Self {
             query,
-            total_utility,
-            core_utility,
+            total_time,
+            core_time,
             total_performance,
+            total_frequency,
             mean_base_mhz,
             failing: Failing::default(),
         })
@@ -89,15 +106,15 @@ impl Collector for CpuCollector {
         let total_pct = report(
             "uso total de CPU",
             &mut self.failing.total,
-            self.query.value(self.total_utility),
+            self.query.value(self.total_time),
         )
         .flatten()
         .and_then(to_pct);
 
         let per_core_pct = report(
-            "uso por núcleo",
+            "uso por procesador lógico",
             &mut self.failing.per_core,
-            self.query.values_by_instance(self.core_utility),
+            self.query.values_by_instance(self.core_time),
         )
         .flatten()
         .map(|values| {
@@ -108,24 +125,48 @@ impl Collector for CpuCollector {
         })
         .unwrap_or_default();
 
-        let performance = report(
-            "frecuencia efectiva",
-            &mut self.failing.frequency,
-            self.query.value(self.total_performance),
-        )
-        .flatten();
-        let effective_freq_mhz = performance
+        let effective_freq_mhz = self
+            .total_performance
+            .and_then(|id| {
+                report(
+                    "frecuencia efectiva",
+                    &mut self.failing.effective,
+                    self.query.value(id),
+                )
+            })
+            .flatten()
             .zip(self.mean_base_mhz)
             .and_then(|(pct, base)| to_mhz(pct / 100.0 * base));
+
+        let nominal_freq_mhz = self
+            .total_frequency
+            .and_then(|id| {
+                report(
+                    "frecuencia nominal",
+                    &mut self.failing.nominal,
+                    self.query.value(id),
+                )
+            })
+            .flatten()
+            .and_then(to_mhz);
 
         Ok(CpuMetrics {
             total_pct,
             per_core_pct,
+            nominal_freq_mhz,
             effective_freq_mhz,
         })
     }
 }
 
+/// Añade un contador que puede no existir en el equipo: si falla, `None` y un
+/// `warn!`, sin impedir el resto de la recolección.
+fn optional_counter(query: &mut PdhQuery, path: &str, field: &str) -> Option<CounterId> {
+    query
+        .add_counter(path)
+        .inspect_err(|err| warn!(field, %err, "contador no disponible: el campo será null"))
+        .ok()
+}
 /// Media de las frecuencias base: la base del procesador lógico «promedio».
 ///
 /// `% Processor Performance (_Total)` es la media del rendimiento de todos los
@@ -244,6 +285,20 @@ mod tests {
         assert_eq!(to_mhz(0.0), None);
         assert_eq!(to_mhz(-5.0), None);
         assert_eq!(to_mhz(f64::INFINITY), None);
+    }
+
+    #[test]
+    fn usage_reads_processor_time_like_task_manager() {
+        // Validado en el i7-1255U: `% Processor Utility` se separó hasta 18 puntos.
+        assert!(TOTAL_TIME.ends_with(r"(_Total)\% Processor Time"));
+        assert!(CORE_TIME.ends_with(r"(*)\% Processor Time"));
+    }
+
+    #[test]
+    fn missing_optional_counter_is_none_not_an_error() {
+        let mut query = PdhQuery::open().unwrap();
+        let id = optional_counter(&mut query, r"\Processor Information(_Total)\No Existe", "x");
+        assert_eq!(id, None);
     }
 
     #[test]

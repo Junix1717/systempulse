@@ -38,7 +38,7 @@ Hexagonal ligera en tres capas:
 | `paths`: `data_dir()` y `logs_dir()` (`%LOCALAPPDATA%\SystemPulse`) | ✅ Tarea 1.8. Devuelven `Option` en lugar de hacer `panic` si falta `LOCALAPPDATA` |
 | `model`: `Snapshot`, `CpuMetrics`, `MemoryMetrics`, `DiskMetrics` (+ `DiskKind`), `NetworkMetrics`, `ProcessMetrics`, `StaticInfo` | ✅ Tarea 2.1. `Serialize` + `TS`; JSON en `camelCase`; `Option` = no disponible (`null`), nunca 0; unidades base (bytes, B/s, MHz, %). Cada recolector (2.3–2.7) puede ajustar su struct |
 | `collect`: `trait Collector`, `SampleContext`, `rate_per_sec` | ✅ Tarea 2.2. Contrato de los recolectores |
-| `collect::CpuCollector`, `collect::static_info` | ✅ Tarea 2.3. Uso (`% Processor Utility`) y frecuencia efectiva por PDH; datos fijos con sysinfo + PDH (base por núcleo, P/E) |
+| `collect::CpuCollector`, `collect::static_info` | ✅ Tarea 2.3. Uso (`% Processor Time`), frecuencia nominal y frecuencia efectiva estimada por PDH; los contadores de frecuencia son opcionales (`null` si faltan); datos fijos con sysinfo + PDH (base por núcleo, P/E) |
 | `collect::pdh` y `collect::power` (privados) | ✅ Tarea 2.3. **Únicos módulos con `unsafe`**. `power` lee la base por núcleo (`CallNtPowerInformation` → `MaxMhz`). En `pdh`, `PdhQuery` es dueño del handle y lo cierra en `Drop`; los contadores se identifican con `CounterId`. No es `Send` (lo resolverá el sampler, 2.8) |
 | `error`: `CollectError` (`Os`, `Unavailable`) | ✅ Tarea 2.2. `Err` solo si no se produjo nada; los fallos parciales son campos `None` |
 | `engine`, `store`, `config` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
@@ -103,7 +103,7 @@ systempulse/
 │  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
 ├─ src/                    # Angular: app/, app/core/{tauri, generated}/, index.html, styles.scss
 ├─ public/
-├─ scripts/                # verificación por CDP y medición de consumo (ver TESTING.md)
+├─ scripts/                # verificación por CDP, medición de consumo y comparación de CPU (ver TESTING.md)
 ├─ docs/                   # BRIEF, PHASE0, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING, adr/, setup-check.ps1
 ├─ .github/workflows/ci.yml
 ├─ README.md, CHANGELOG.md, CLAUDE.md, LICENSE-MIT, LICENSE-APACHE

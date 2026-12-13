@@ -10,7 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
-- Recolector de CPU con métricas reales: uso total y por núcleo como el Administrador de tareas (PDH `% Processor Utility`), frecuencia efectiva, y datos fijos del equipo con la frecuencia base de cada núcleo (distingue P-cores y E-cores). Ejemplo `cpu_probe` para compararlo con el Administrador de tareas (tarea 2.3).
+- Recolector de CPU con métricas reales: uso total y por procesador lógico como el Administrador de tareas (PDH `% Processor Time`), frecuencia nominal (la «Velocidad» del Administrador de tareas) y frecuencia efectiva estimada (indicio de turbo o throttling), y datos fijos del equipo con la frecuencia base de cada núcleo (distingue P-cores y E-cores). Ejemplo `cpu_probe` y scripts `cpu-load.ps1` y `cpu-compare.ps1` para compararlo con el Administrador de tareas (tarea 2.3).
 - Contrato de los recolectores en `systempulse-core`: `trait Collector`, `SampleContext`, errores tipados `CollectError` (con `thiserror`) y `rate_per_sec` para convertir contadores en tasas; el CI genera la documentación de la API con `cargo doc` sin avisos (tarea 2.2).
 - Modelos de dominio del MVP (`Snapshot`, CPU, memoria, discos, red, procesos e información estática) en `systempulse-core`, con tipos TypeScript generados por `ts-rs` en `src/app/core/generated`; el CI falla si están desactualizados (tarea 2.1).
 - Ventana de escritorio con Tauri 2 y frontend Angular 22 (zoneless, signals), con CSP restrictiva y capabilities mínimas (tarea 1.4).

@@ -27,8 +27,14 @@ fn cpu_collector_reads_real_metrics() {
         assert!((0.0..=100.0).contains(&pct), "CPU {cpu}: {pct}");
     }
 
-    let mhz = metrics.effective_freq_mhz.expect("frecuencia efectiva");
-    assert!(mhz > 0, "frecuencia {mhz}");
+    let effective = metrics.effective_freq_mhz.expect("frecuencia efectiva");
+    assert!(effective > 0, "frecuencia efectiva {effective}");
+    let nominal = metrics.nominal_freq_mhz.expect("frecuencia nominal");
+    assert!(nominal > 0, "frecuencia nominal {nominal}");
+
+    // La nominal nunca supera la base mayor (puede bajar a ratos; el turbo no la sube).
+    let base = static_info().unwrap().base_freq_mhz.unwrap();
+    assert!(nominal <= base, "nominal {nominal} > base {base}");
 }
 
 #[test]
