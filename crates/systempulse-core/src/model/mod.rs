@@ -51,6 +51,7 @@ mod tests {
             cpu: CpuMetrics {
                 total_pct: Some(12.5),
                 per_core_pct: vec![Some(10.0), None],
+                nominal_freq_mhz: None,
                 effective_freq_mhz: None,
             },
             memory: MemoryMetrics {
@@ -101,6 +102,7 @@ mod tests {
         // «no disponible». Si se omitiera el campo, el tipo TS (`number | null`)
         // mentiría; si fuera 0, la UI mostraría un dato falso.
         let value = serde_json::to_value(sample_snapshot()).expect("serializar");
+        assert_eq!(value["cpu"]["nominalFreqMhz"], Value::Null);
         assert_eq!(value["cpu"]["effectiveFreqMhz"], Value::Null);
         assert_eq!(value["cpu"]["perCorePct"], json!([10.0, null]));
         assert_eq!(value["disks"][0]["readBps"], Value::Null);

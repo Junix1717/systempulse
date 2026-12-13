@@ -2,19 +2,32 @@
 
 /**
  * Uso y frecuencia de la CPU en un ciclo (RF-02).
+ *
+ * Validado contra el Administrador de tareas solo en el equipo de desarrollo
+ * (i7-1255U, Windows 11 Home 26300): ver `docs/REQUIREMENTS.md`.
  */
 export type CpuMetrics = { 
 /**
- * Uso total de todos los procesadores lógicos, de 0 a 100.
+ * Uso total de todos los procesadores lógicos, de 0 a 100: tiempo no
+ * ocioso (`% Processor Time`), como el «Uso» del Administrador de tareas.
  */
 totalPct: number | null, 
 /**
- * Uso de cada procesador lógico, de 0 a 100, en el orden del sistema.
+ * Uso de cada procesador lógico, de 0 a 100, ordenado por número de
+ * procesador (CPU 0, CPU 1…). Vacío si no está disponible.
  */
 perCorePct: Array<number | null>, 
 /**
- * Frecuencia efectiva en MHz (`% Processor Performance` × frecuencia base).
- * Puede superar la frecuencia base con turbo. Es solo un indicio de throttling,
- * nunca una medida térmica.
+ * Frecuencia **nominal** media en MHz (`Processor Frequency`): la
+ * «Velocidad» del Administrador de tareas. No refleja el turbo ni el
+ * throttling: puede quedarse fija mientras el reloj real sube o baja.
+ */
+nominalFreqMhz: number | null, 
+/**
+ * Frecuencia **efectiva estimada** en MHz: `% Processor Performance` ×
+ * media de las bases por núcleo. Sube por encima de la base con turbo y
+ * baja por debajo con throttling. Es una estimación y solo un **indicio**
+ * de turbo o throttling: ni una medida exacta del reloj ni una medida
+ * térmica.
  */
 effectiveFreqMhz: number | null, };

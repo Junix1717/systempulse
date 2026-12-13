@@ -48,7 +48,7 @@ La arquitectura (núcleo en Rust independiente de Tauri, comunicación por canal
 ### Requisitos
 
 - Windows 11.
-- [Rust](https://rustup.rs/) stable con el toolchain MSVC, **1.92 o superior**. El repositorio fija el canal en `rust-toolchain.toml`.
+- [Rust](https://rustup.rs/) stable con el toolchain MSVC, **1.95 o superior**. El repositorio fija el canal en `rust-toolchain.toml`.
 - Visual Studio Build Tools con la carga de trabajo «Desarrollo para el escritorio con C++».
 - WebView2 Runtime (viene con Windows 11).
 - Node.js LTS (22.22.3+ o 24.15+).

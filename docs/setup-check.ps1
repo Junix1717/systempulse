@@ -61,9 +61,9 @@ function Get-Version {
 }
 
 # --- Rust (rustup + toolchain MSVC) -------------------------------------------------
-# Minimo 1.92: lo exige Tauri 2.13 (y cubre la edicion 2024, disponible desde 1.85).
+# Minimo 1.95: lo exige sysinfo 0.40 (tarea 2.3); Tauri 2.13 pide 1.92.
 # Debe coincidir con `rust-version` en el Cargo.toml raiz.
-$rustMin = [version]'1.92.0'
+$rustMin = [version]'1.95.0'
 $rustupOut = Get-CommandOutput 'rustup' @('--version')
 if ($null -eq $rustupOut) {
     $hint = 'winget install --id Rustlang.Rustup'

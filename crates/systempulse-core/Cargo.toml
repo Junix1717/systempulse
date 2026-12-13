@@ -16,8 +16,14 @@ workspace = true
 # Regla de ADR 0001: este crate NUNCA depende de `tauri`.
 [dependencies]
 serde.workspace = true
+sysinfo.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 ts-rs.workspace = true
+
+# PDH solo existe en Windows; en otros sistemas el crate ni se compila.
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
