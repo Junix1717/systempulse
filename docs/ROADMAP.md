@@ -50,8 +50,8 @@ Notas de la fase:
 | --- | --- | --- |
 | 2.1 | Modelos de dominio + generación de tipos TS con `ts-rs` | ✅ [PR #7](https://github.com/Junix1717/systempulse/pull/7), `a3b9021` |
 | 2.2 | Trait `Collector`, `SampleContext` y errores con `thiserror` | ✅ [PR #8](https://github.com/Junix1717/systempulse/pull/8), `7a6371f` |
-| 2.3 | Recolector de CPU (sysinfo) + frecuencia efectiva (PDH) | 🔄 rama `feat/cpu-collector`: validada contra el Administrador de tareas ([TESTING](TESTING.md)); pendiente de PR |
-| 2.4 | Recolector de memoria (sysinfo + `GetPerformanceInfo`) | ⏳ |
+| 2.3 | Recolector de CPU (sysinfo) + frecuencia efectiva (PDH) | ✅ [PR #9](https://github.com/Junix1717/systempulse/pull/9), `087acae` |
+| 2.4 | Recolector de memoria (`GetPerformanceInfo` + `EnumPageFilesW`) | 🔄 rama `feat/memory-collector`: implementado y validado automáticamente ([TESTING](TESTING.md)); pendiente de PR |
 | 2.5 | Recolector de discos (capacidad + E/S como tasa) | ⏳ |
 | 2.6 | Recolector de red (tasas + filtro de interfaces virtuales) | ⏳ |
 | 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | ⏳ |
