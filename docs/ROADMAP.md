@@ -1,0 +1,101 @@
+# Roadmap de SystemPulse
+
+Seguimiento de fases y tareas. Las dependencias y los **criterios de aceptación** de cada tarea están en [PHASE0.md §12](PHASE0.md); este documento registra el estado de cada tarea y dónde quedó hecha.
+
+Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
+
+## Resumen
+
+| Fase | Versión | Estado |
+| --- | --- | --- |
+| 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
+| 1 — Configuración del entorno | MVP | 🔄 6 de 10 tareas |
+| 2 — Motor de recopilación | MVP | ⏳ |
+| 3 — Interfaz y tiempo real | MVP | ⏳ |
+| 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
+| 5a — Alertas y exportación | v0.2 | ⏳ |
+| 5b — GPU | v0.3 | ⏳ |
+| 5c — Anomalías y diagnósticos | v0.4 | ⏳ |
+| 6 — Optimización y calidad | v1.0 | ⏳ |
+| 7 — Distribución | v1.0 | ⏳ |
+
+Alcance del MVP: [ADR 0003](adr/0003-alcance-mvp.md).
+
+## Fase 1 — Configuración del entorno
+
+| ID | Tarea | Estado | Referencia |
+| --- | --- | --- | --- |
+| 1.1 | Verificar toolchain | ✅ | `docs/setup-check.ps1` · `f2a4e86` |
+| 1.2 | Git y repositorio en GitHub, `.gitignore`, `.editorconfig`, licencia | ✅ | `11eeba2`, `559f69e` · [ADR 0004](adr/0004-licencia-y-repo-publico.md) |
+| 1.3 | Workspace de Cargo + `systempulse-core` vacío | ✅ | `fac7dcd` · [ADR 0001](adr/0001-workspace-core-separado.md) |
+| 1.4 | Proyecto Angular + app Tauri 2 | ✅ | `774f19f` |
+| 1.5 | Herramientas de calidad | ✅ | `7dbfcc8` |
+| 1.6 | CI en GitHub Actions (`windows-latest`) | ✅ | [PR #1](https://github.com/Junix1717/systempulse/pull/1) · `4f319f5` |
+| 1.7 | Comando `ping` y `Channel` con un contador real del backend | ⏳ | — |
+| 1.8 | Logs con `tracing` a archivo rotativo | ⏳ | — |
+| 1.9 | Primera versión de README, docs/\* y CHANGELOG | 🔄 | ROADMAP creado; faltan los demás |
+| 1.10 | Línea base de consumo de la app vacía | ⏳ | — |
+
+Notas de la fase:
+
+- **1.4:** el criterio de PHASE0 dice `cargo tauri dev`; se usa `npm run tauri dev` porque el CLI de Tauri es una devDependency de npm (es el mismo CLI). El mínimo de Rust subió a 1.92, que es el que exige Tauri 2.13.
+- **1.6:** tres jobs en paralelo (`frontend`, `rust`, `cargo-deny`) con las actions fijadas por SHA. Desde esta tarea, los cambios entran en `main` mediante PR con el CI en verde.
+
+## Fase 2 — Motor de recopilación
+
+| ID | Tarea | Estado |
+| --- | --- | --- |
+| 2.1 | Modelos de dominio + generación de tipos TS con `ts-rs` | ⏳ |
+| 2.2 | Trait `Collector`, `SampleContext` y errores con `thiserror` | ⏳ |
+| 2.3 | Recolector de CPU (sysinfo) + frecuencia efectiva (PDH) | ⏳ |
+| 2.4 | Recolector de memoria (sysinfo + `GetPerformanceInfo`) | ⏳ |
+| 2.5 | Recolector de discos (capacidad + E/S como tasa) | ⏳ |
+| 2.6 | Recolector de red (tasas + filtro de interfaces virtuales) | ⏳ |
+| 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | ⏳ |
+| 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | ⏳ |
+| 2.9 | Suscripciones por tema | ⏳ |
+| 2.10 | Benchmark de un ciclo completo | ⏳ |
+
+## Fase 3 — Interfaz y tiempo real
+
+| ID | Tarea | Estado |
+| --- | --- | --- |
+| 3.1 | Sistema de diseño: tokens claro/oscuro, tipografía, barra de título | ⏳ |
+| 3.2 | Shell: sidebar con las 11 secciones, rutas lazy, atajos | ⏳ |
+| 3.3 | `TelemetryService` + stores con signals | ⏳ |
+| 3.4 | Componentes compartidos (metric-card, sparkline, chart, gauge, data-table) | ⏳ |
+| 3.5 | Vista Overview | ⏳ |
+| 3.6 | Vistas CPU, Memoria, Almacenamiento y Red | ⏳ |
+| 3.7 | Vista Procesos con virtual scroll, búsqueda, orden y detalle | ⏳ |
+| 3.8 | Pausa al minimizar u ocultar la ventana | ⏳ |
+| 3.9 | Settings mínimos con aplicación en caliente | ⏳ |
+
+## Fase 4 — Persistencia e historial
+
+| ID | Tarea | Estado |
+| --- | --- | --- |
+| 4.1 | Esquema + migraciones + `docs/DATABASE.md` | ⏳ |
+| 4.2 | Hilo escritor con lotes y WAL | ⏳ |
+| 4.3 | Downsampling a 1 min y 1 h | ⏳ |
+| 4.4 | Retención + vacuum incremental | ⏳ |
+| 4.5 | Comando `get_history` con selección de nivel y límite de puntos | ⏳ |
+| 4.6 | Vista History | ⏳ |
+| 4.7 | Settings de almacenamiento y retención | ⏳ |
+| 4.8 | Prueba de estabilidad de 8 h y cierre del MVP (tag v0.1.0) | ⏳ |
+
+## Fases 5–7
+
+Detalladas a nivel de entregable en [PHASE0.md §12](PHASE0.md). Se desglosarán en tareas al llegar a cada una.
+
+## Decisiones pendientes y cuándo hacen falta
+
+| Decisión | Se necesita en |
+| --- | --- |
+| D5 — Objetivos de consumo | 1.10 (línea base) y 3.5 |
+| D6 — Frecuencias y retención por defecto | 2.8 y Fase 4 |
+| D7 — Componente propio para ECharts frente a `ngx-echarts` | 3.4 |
+| D8 — Barra de título personalizada | 3.1 |
+| D9 — Idioma de la interfaz | 3.1–3.2 |
+| D11 — Inicio con Windows y modo bandeja | v0.3 |
+| D12 — Firma de código del instalador | Fase 7 |
+| D13 — Unidades por defecto | 3.9 |
