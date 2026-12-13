@@ -43,6 +43,9 @@ print_stderr = "warn"
 # Versiones de dependencias compartidas: cada crate las usa con
 # `nombre.workspace = true`. Se rellena a medida que entren (cada una justificada).
 [workspace.dependencies]
+# Crates propios del workspace.
+systempulse-core = { path = "crates/systempulse-core" }
+
 # Shell de escritorio e IPC (stack acordado, PHASE0 §3). Solo la usa src-tauri:
 # systempulse-core nunca depende de tauri (ADR 0001).
 tauri = "2.13.1"

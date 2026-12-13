@@ -1,5 +1,17 @@
 <main class="placeholder">
   <h1>SystemPulse</h1>
   <p>Angular + Tauri 2 · Fase 1</p>
+
+  <section class="probe" aria-label="Comunicación con el backend">
+    @if (probe.error(); as error) {
+      <p class="probe__error" data-testid="probe-error">Backend no disponible: {{ error }}</p>
+    } @else {
+      <p data-testid="probe-pong">{{ probe.pong() ?? 'Conectando con el backend…' }}</p>
+      <p>
+        Heartbeat:
+        <output data-testid="probe-tick">{{ probe.tick() ?? '—' }}</output>
+      </p>
+    }
+  </section>
 </main>
 <router-outlet />

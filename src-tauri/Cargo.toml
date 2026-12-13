@@ -23,4 +23,5 @@ workspace = true
 tauri-build.workspace = true
 
 [dependencies]
+systempulse-core.workspace = true
 tauri.workspace = true

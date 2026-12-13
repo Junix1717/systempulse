@@ -62,6 +62,10 @@ allow = ["MPL-2.0"]
 multiple-versions = "warn"
 # Dependencias con comodin (`*`) prohibidas: las versiones deben estar acotadas.
 wildcards = "deny"
+# Excepcion: las dependencias por ruta entre crates del workspace (p. ej.
+# `systempulse-core = { path = "..." }`) no llevan version. Se permiten porque
+# ningun crate se publica en crates.io (todos tienen `publish = false`).
+allow-wildcard-paths = true
 
 # --- Origen de los crates -----------------------------------------------------------
 [sources]
