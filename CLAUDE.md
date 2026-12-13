@@ -6,9 +6,41 @@ Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs
 
 SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar los recursos del equipo, como alternativa moderna al Administrador de tareas de Windows. Tiene dos objetivos: ser una herramienta real de uso personal y de portafolio, y servir para que el usuario aprenda Rust, programación de sistemas, concurrencia y arquitectura.
 
-**Estado actual:** Fase 1 en curso (aprobada el 2026-12-12). Hechas: 1.1 (toolchain verificado con `docs/setup-check.ps1`), 1.2 (repositorio Git y GitHub), 1.3 (workspace + `systempulse-core`), 1.4 (Angular + Tauri: `npm run tauri dev` abre la ventana), 1.5 (herramientas de calidad), 1.6 (CI en GitHub Actions) y 1.7 (`ping` + heartbeat por `Channel`). Siguiente: 1.8. Cada tarea necesita pruebas en verde y un commit propuesto; la Fase 2 no empieza sin aprobación del usuario.
+**Repositorio:** https://github.com/Junix1717/systempulse (público), rama `main`. Titular del copyright: Jose Araya. Identidad de Git configurada **solo en este repo** (`git config --local`) con el email noreply de GitHub; la configuración global del equipo tiene el email personal, así que nunca cambiar ni saltarse la identidad local. `gh` tiene sesión iniciada (cuenta `Junix1717`) y está configurado como gestor de credenciales de Git (`gh auth setup-git`).
 
-**Repositorio:** https://github.com/Junix1717/systempulse (público), rama `main`. Titular del copyright: Jose Araya. Identidad de Git configurada **solo en este repo** (`git config --local`) con el email noreply de GitHub; la configuración global del equipo tiene el email personal, así que nunca cambiar ni saltarse la identidad local.
+## Estado actual y cómo retomar
+
+_Actualizado: 2026-12-13._
+
+**Fase 1 en curso** (aprobada por el usuario el 2026-12-12): 7 de 10 tareas hechas. Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+
+| Tarea | Estado | Dónde |
+| --- | --- | --- |
+| 1.1 Toolchain | ✅ | `docs/setup-check.ps1` |
+| 1.2 Repo Git/GitHub, licencias | ✅ | ADR 0004 |
+| 1.3 Workspace + `systempulse-core` | ✅ | ADR 0001 |
+| 1.4 Angular 22 + Tauri 2 | ✅ | `npm run tauri dev` abre la ventana |
+| 1.5 Herramientas de calidad | ✅ | lints, cargo-deny, ESLint, Prettier, Vitest |
+| 1.6 CI GitHub Actions | ✅ | PR #1 |
+| 1.7 `ping` + heartbeat por `Channel` | ✅ hecha, **PR #3 abierto** | rama `feat/ipc-heartbeat` |
+| 1.8 Logs con `tracing` | ⏳ siguiente | |
+| 1.9 README, CHANGELOG, REQUIREMENTS, DATABASE | 🔄 parcial | ROADMAP, ARCHITECTURE y TESTING ya existen |
+| 1.10 Línea base de consumo | ⏳ | depende de la 1.7 |
+
+**Al retomar, en este orden:**
+
+1. Mirar el **PR #3** (https://github.com/Junix1717/systempulse/pull/3): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después cambiar en ROADMAP la referencia de la 1.7 («rama `feat/ipc-heartbeat`») por «PR #3» y el commit de la fusión.
+2. Siguiente tarea: **1.8**, logs con `tracing` + `tracing-subscriber` + `tracing-appender`, con rotación en `%LOCALAPPDATA%\SystemPulse\logs`. Criterio: se crea el archivo de log. No hay que usar `println!` (lo prohíbe un lint).
+3. Luego la 1.9 (documentos que faltan) y la 1.10 (medir consumo; antes, cerrar D5 con el usuario).
+4. **La Fase 2 no empieza sin aprobación explícita del usuario.**
+
+**Flujo de trabajo y aprobaciones (acordado con el usuario):**
+
+- Rama por tarea (`feat/…`, `ci/…`, `docs/…`) → checks locales en verde → commit (Conventional Commits, con el trailer `Co-Authored-By` de Claude) → push → PR con descripción en inglés → CI en verde → **fusionar solo con aprobación del usuario**, con squash y `--delete-branch`.
+- No hacer push directo a `main` salvo que el usuario lo pida.
+- Proponer el commit al terminar una tarea (regla 12). El usuario suele aprobar con «haz commit y push» o «fusiona».
+- Comunicación con el usuario en **español**; explicar los conceptos de Rust de cada tarea (regla 14).
+- Instalar software, aceptar licencias o cambiar configuración global (por ejemplo, de Git) solo con permiso explícito.
 
 ## Entorno de desarrollo (D4)
 
@@ -164,6 +196,37 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
 - `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
+- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-heartbeat.mjs` y `scripts/check-csp.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
+
+## Particularidades del entorno (Windows 11 + PowerShell 5.1)
+
+Problemas que ya ocurrieron y cómo evitarlos:
+
+- **Mensajes de commit multilínea:** pasar un here-string a `git commit -F -` falla en PowerShell 5.1, porque el texto llega como argumento y Git lo interpreta como una ruta. Escribir el mensaje en un archivo del scratchpad y usar `git commit -F <archivo>`. Lo mismo con el cuerpo de los PR: `gh pr create --body-file <archivo>`.
+- **`$ErrorActionPreference = 'Stop'` con programas nativos:** cualquier línea en stderr (rustup, git, cargo escriben progreso ahí) se convierte en excepción. Usar `'Continue'` y juzgar por `$LASTEXITCODE`. Por eso PowerShell marca a veces como «fallidos» comandos de git que terminaron con código 0.
+- **`gh ... --jq` con comillas o `\(...)`** se rompe al pasar por PowerShell. Usar `--json` + `ConvertFrom-Json`.
+- **Canalizar texto de PowerShell a `node`** añade un BOM y rompe `JSON.parse`. Mejor escribir a un archivo o procesarlo en PowerShell.
+- **`Get-Content` muestra mal los acentos de archivos UTF-8 sin BOM** (`Â§`), aunque el archivo esté bien. Los `.ps1` del repo usan solo ASCII para que Windows PowerShell 5.1 los lea bien.
+- **PATH:** tras instalar herramientas, una terminal ya abierta no ve el PATH nuevo. En una sesión nueva no pasa.
+- **Ejecutar scripts:** `powershell -ExecutionPolicy Bypass -File docs\setup-check.ps1` (solo afecta a esa ejecución).
+- **Finales de línea:** `.gitattributes` fuerza LF en el repo y CRLF solo en `.ps1`/`.bat`/`.cmd`. Los avisos «CRLF will be replaced by LF» son normales.
+- **Primera compilación de Tauri:** ~3 min en local (y más en el CI sin caché); las siguientes, segundos.
+- **`npm run tauri dev`** termina con código 255 al cerrar la ventana: es lo normal.
+
+## Problemas conocidos y limitaciones
+
+| Tema | Situación | Mitigación |
+| --- | --- | --- |
+| Temperatura de CPU | No disponible sin driver de kernel | ADR 0002: mostrar «No disponible sin driver» |
+| `Channel::send` tras recargar la página | Sigue devolviendo `Ok` sin receptor | Cancelación explícita en cada stream (ver Concurrencia) |
+| CSP en `tauri dev` | No se aplica | Verificarla con el build embebido (`scripts/check-csp.mjs`) |
+| npm 11 `allowScripts` | Bloquea los scripts de instalación de 4 paquetes y hace fallar `ng add` | No hacen falta; `npm install -D` + `ng generate <pkg>:ng-add` |
+| Licencia en GitHub | El detector no reconoce la licencia dual (dos archivos) | Válida igualmente; el README la indicará (1.9) |
+| Crates duplicados (windows-sys, syn…) | Vienen del árbol de Tauri | `cargo deny` solo avisa |
+| Protección de rama | `main` no exige checks: GitHub permite fusionar con el CI en curso | Fusionar solo con el CI en verde; valorar activarla |
+| CI del PR #1 ejecutado dos veces | Dos eventos `pull_request` sobre el mismo commit; no es un problema de configuración | Vigilar si se repite |
+| GPU (v0.3) | Este equipo solo tiene Intel Iris Xe: no se puede probar NVML | `nvml-wrapper` fuera hasta tener hardware NVIDIA |
+| VM limpia (Fase 7) | Windows 11 Home no tiene Hyper-V ni Sandbox | VirtualBox o VMware |
 
 ## Objetivos de consumo (propuestos, D5)
 
@@ -183,14 +246,18 @@ Aprobado el 2026-12-12 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)):
 
 - Licencia dual **MIT OR Apache-2.0**: archivos `LICENSE-MIT` y `LICENSE-APACHE`, y `license = "MIT OR Apache-2.0"` en todos los `Cargo.toml` (y `"license"` equivalente en `package.json`).
 - Repositorio en GitHub **público desde el primer commit**.
-- Antes del primer commit, configurar el email de Git **del repo** con la dirección noreply de GitHub. Nunca commitear con el email personal del usuario.
-- Preguntar al usuario qué nombre usar en el aviso de copyright al crear los archivos de licencia (tarea 1.2).
+- El email de Git **del repo** es la dirección noreply de GitHub (`160157349+Junix1717@users.noreply.github.com`), con nombre «Jose Araya». Nunca commitear con el email personal del usuario.
+- Titular del copyright en `LICENSE-MIT`: Jose Araya. `LICENSE-APACHE` es el texto canónico sin modificar.
 - `.gitignore` excluye como mínimo `target/`, `node_modules/`, `*.db`, `*.db-wal`, `*.db-shm` y `*.log`. Nunca commitear secretos, bases de datos ni logs.
 - `cargo-deny` en CI verifica que cada dependencia tenga una licencia compatible.
 
 ## Documentación a mantener
 
 `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DATABASE.md`, `docs/TESTING.md`, `docs/adr/`.
+
+Ya existen: `CLAUDE.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md` (lo implementado frente a lo planificado), `docs/TESTING.md` (checks, pruebas y verificación en la ventana real con `scripts/`), `docs/adr/0001–0004`. Faltan (tarea 1.9): `README.md`, `CHANGELOG.md`, `docs/REQUIREMENTS.md` y `docs/DATABASE.md` (este último en la tarea 4.1).
+
+`docs/ARCHITECTURE.md` y `docs/TESTING.md` se actualizan cuando cambia lo implementado o se añaden pruebas.
 
 `docs/ROADMAP.md` es el seguimiento de tareas: al completar una, marcarla ✅ con su commit o PR en el mismo cambio, y actualizar el «Estado actual» de este archivo. Los criterios de aceptación no se duplican ahí: viven en PHASE0 §12.
 
@@ -202,6 +269,6 @@ Aprobado el 2026-12-12 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)):
   - D3 — alcance del MVP tal como lo define PHASE0 §11 (aprobada el 2026-12-12, ADR 0003).
   - D4 — hardware de desarrollo: único equipo, descrito en «Entorno de desarrollo» (confirmado el 2026-12-12).
   - D10 — licencia dual MIT OR Apache-2.0 y repo público desde el primer commit (aprobada el 2026-12-12, ADR 0004).
-- **Pueden esperar a su fase:** D5–D9 y D11–D13 (ver PHASE0 §13).
+- **Pueden esperar a su fase:** D5–D9 y D11–D13 (ver PHASE0 §13). En qué tarea hace falta cada una: tabla final de [docs/ROADMAP.md](docs/ROADMAP.md). La próxima es **D5 (objetivos de consumo), antes de la 1.10**.
 
 Actualizar este archivo cuando se resuelva cada decisión.

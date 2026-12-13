@@ -1,0 +1,117 @@
+# Arquitectura de SystemPulse
+
+Describe la arquitectura **implementada hoy** y la planificada. El razonamiento completo (alternativas, riesgos, flujo de datos y estrategia de concurrencia) está en [PHASE0.md](PHASE0.md) §4–§9. Las decisiones cerradas están en [docs/adr/](adr/).
+
+_Última actualización: 2026-12-13 (fin de la tarea 1.7)._
+
+## Visión general
+
+Hexagonal ligera en tres capas:
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ Frontend Angular 22 (src/)                                   │
+│   core/tauri/  ← único punto de contacto con Tauri           │
+└───────────────▲───────────────────────────┬──────────────────┘
+                │ Channel (push)            │ invoke (petición/respuesta)
+┌───────────────┴───────────────────────────▼──────────────────┐
+│ src-tauri (paquete `systempulse`, lib `systempulse_lib`)     │
+│   arranque, comandos IPC, estado (`State<T>`), CSP           │
+│   SIN lógica de negocio                                      │
+└───────────────────────────┬──────────────────────────────────┘
+                            │ dependencia Rust normal
+┌───────────────────────────▼──────────────────────────────────┐
+│ crates/systempulse-core (librería, sin Tauri, ADR 0001)      │
+│   modelos, recolectores, motor, almacenamiento, análisis     │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**Regla clave:** `systempulse-core` nunca depende de `tauri`. La impone el compilador: `tauri` no aparece en su `Cargo.toml`.
+
+## Estado por capa
+
+### `crates/systempulse-core`
+
+| Elemento | Estado |
+| --- | --- |
+| `VERSION` (constante desde `Cargo.toml`) | ✅ Implementado y usado por `ping` |
+| `model`, `collect`, `engine`, `store`, `config`, `error` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
+| `analysis` | ⏳ v0.2+ |
+
+### `src-tauri`
+
+| Elemento | Archivo | Estado |
+| --- | --- | --- |
+| Arranque (`run()`), registro de comandos y estado | `src/lib.rs` | ✅ |
+| `ping` → `"pong · systempulse-core <versión>"` | `src/commands/system.rs` | ✅ (tarea 1.7) |
+| `start_heartbeat(on_tick: Channel<u64>)` | `src/commands/system.rs` | ✅ (tarea 1.7). Es una prueba temporal del streaming |
+| `HeartbeatState` (generación `Arc<AtomicU64>`) | `src/commands/system.rs` | ✅ Garantiza un único heartbeat activo |
+| Logs con `tracing` | — | ⏳ Tarea 1.8 |
+| Puente bus → `Channel`, suscripciones | — | ⏳ Tareas 2.9 y 3.3 |
+| Configuración: ventana 1280×800 (mínimo 960×600), CSP restrictiva, capabilities `core:default` | `tauri.conf.json`, `capabilities/default.json` | ✅ |
+
+### Frontend (`src/`)
+
+| Elemento | Archivo | Estado |
+| --- | --- | --- |
+| Componente raíz (marcador provisional) | `app/app.ts`, `app.html` | ✅ Muestra el `ping` y el contador |
+| `BackendProbe` (signals: `pong`, `tick`, `error`) | `app/core/tauri/backend-probe.ts` | ✅ Temporal; lo sustituirá `TelemetryService` (tarea 3.3) |
+| Tipos generados con `ts-rs` | `app/core/generated/` | ⏳ Tarea 2.1 |
+| Shell, sidebar, vistas, sistema de diseño | `layout/`, `features/`, `shared/` | ⏳ Fase 3 |
+
+## Comunicación frontend ↔ backend
+
+Hay dos patrones, y los dos están probados en la ventana real:
+
+1. **Petición → respuesta** con `invoke('comando', args)`. Lo usan `ping` y lo usarán `get_history`, `get_settings` y similares.
+2. **Streaming del backend** con `tauri::ipc::Channel<T>`. Es el patrón de la telemetría en tiempo real: el backend empuja los datos y la UI **no** hace polling.
+   - Los argumentos en `snake_case` de Rust llegan como `camelCase` en JS (`on_tick` → `onTick`).
+   - **Ciclo de vida:** `Channel::send` sigue devolviendo `Ok` tras recargar la página aunque nadie escuche. Un error de envío no indica que el frontend se haya ido, así que todo stream necesita una cancelación explícita: generación, `CancellationToken` o `unsubscribe`.
+
+## Concurrencia
+
+- **Hoy:** el heartbeat corre en un hilo de SO dedicado (`std::thread`) con temporización por **deadline** (`inicio + N·intervalo`), probada con un test que verifica que el retraso no se acumula.
+- **Planificado** (PHASE0 §8): un único hilo *sampler*, dueño de los recolectores y sin `Mutex`, que publica `Arc<Snapshot>` en un `tokio::sync::broadcast`. Un hilo escritor de SQLite con lotes. Lectores de historial en `spawn_blocking`. Configuración en caliente con `watch` y apagado ordenado con `CancellationToken`.
+
+## Seguridad
+
+- **CSP:** `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost`.
+  - Tauri la envía como cabecera HTTP y añade el hash de su propio script de inicialización.
+  - Solo se aplica con el frontend embebido, no en `tauri dev`.
+  - Verificada con `scripts/check-csp.mjs` (ver [TESTING.md](TESTING.md)).
+- **Sin privilegios:** la app corre como usuario estándar y no usa drivers de kernel (ADR 0002).
+- **`unsafe` prohibido por defecto** (`[workspace.lints]`). Se permitirá solo en los módulos de PDH/DXGI y con un comentario `// SAFETY:` en cada bloque.
+
+## Estructura del repositorio (actual)
+
+```text
+systempulse/
+├─ Cargo.toml              # workspace: members crates/*, src-tauri; lints; deps compartidas
+├─ rust-toolchain.toml     # stable + rustfmt + clippy
+├─ rustfmt.toml, deny.toml
+├─ crates/systempulse-core/src/lib.rs
+├─ src-tauri/
+│  ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/, icons/
+│  └─ src/{main.rs, lib.rs, commands/{mod.rs, system.rs}}
+├─ src/                    # Angular: app/, app/core/tauri/, index.html, styles.scss
+├─ public/
+├─ scripts/                # verificación de la ventana real por CDP (ver TESTING.md)
+├─ docs/                   # BRIEF, PHASE0, ROADMAP, ARCHITECTURE, TESTING, adr/, setup-check.ps1
+├─ .github/workflows/ci.yml
+└─ package.json, angular.json, tsconfig*.json, eslint.config.js, .prettierrc
+```
+
+La estructura objetivo completa está en PHASE0 §6.
+
+## Dependencias actuales
+
+| Dependencia | Dónde | Motivo |
+| --- | --- | --- |
+| `tauri` 2.13, `tauri-build` 2.8 | src-tauri | Shell de escritorio e IPC (stack acordado) |
+| `systempulse-core` (ruta) | src-tauri | Núcleo propio |
+| Angular 22, RxJS, tslib | frontend | Stack acordado |
+| `@tauri-apps/api` 2.13 | frontend | `invoke` y `Channel` |
+| `@tauri-apps/cli` 2.13 (dev) | npm | CLI de Tauri, con versión fijada en el lockfile |
+| ESLint 10, angular-eslint 22, typescript-eslint 8.75, Prettier 3, Vitest 5 (dev) | npm | Calidad (tarea 1.5) |
+
+Cada dependencia nueva se justifica y entra en la fase en que se necesita (PHASE0 §3).
