@@ -191,6 +191,8 @@ Aprobado el 2026-12-12 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)):
 
 `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DATABASE.md`, `docs/TESTING.md`, `docs/adr/`.
 
+`docs/ROADMAP.md` es el seguimiento de tareas: al completar una, marcarla ✅ con su commit o PR en el mismo cambio, y actualizar el «Estado actual» de este archivo. Los criterios de aceptación no se duplican ahí: viven en PHASE0 §12.
+
 ## Decisiones pendientes
 
 - **Resueltas:**
