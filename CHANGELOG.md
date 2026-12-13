@@ -18,7 +18,8 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 - CI en GitHub Actions sobre `windows-latest`, con las actions fijadas por SHA (tarea 1.6, [#1](https://github.com/Junix1717/systempulse/pull/1)).
 - Script de comprobación del entorno de desarrollo `docs/setup-check.ps1` (tarea 1.1).
 - Scripts de verificación de la ventana real por CDP en `scripts/` (heartbeat y CSP).
-- Documentación: README, CHANGELOG, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING y ADR 0001–0004.
+- Objetivos de consumo ([ADR 0005](docs/adr/0005-objetivos-de-consumo.md)) y script `scripts/measure-consumption.ps1` para medir el backend y WebView2 por separado; línea base de la app vacía en `docs/TESTING.md` (tarea 1.10).
+- Documentación: README, CHANGELOG, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING y ADR 0001–0005.
 - Licencia dual MIT OR Apache-2.0 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)).
 
 ### Corregido
