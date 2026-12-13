@@ -1,0 +1,75 @@
+# CI de SystemPulse (tarea 1.6).
+# Ejecuta los mismos checks que CLAUDE.md exige en local antes de cerrar una tarea.
+#
+# Las actions se fijan por SHA de commit (con la version en un comentario): una
+# etiqueta como `v7` se puede mover, un SHA no. Asi se evita que una action
+# comprometida cambie lo que ejecuta este pipeline.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Minimo privilegio: el pipeline solo necesita leer el repositorio.
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama o PR, se cancela la ejecucion anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  frontend:
+    name: Frontend (lint, format, test, build)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      # `npm ci` instala exactamente lo que dice package-lock.json.
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  rust:
+    name: Rust (fmt, clippy, test)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Instala la toolchain que declara rust-toolchain.toml (stable + rustfmt + clippy).
+      - run: rustup toolchain install
+
+      # Cachea ~/.cargo y target/ entre ejecuciones: la primera compilacion de
+      # Tauri tarda varios minutos, las siguientes mucho menos.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - run: cargo fmt --all --check
+      # --locked: falla si Cargo.lock no esta al dia con los Cargo.toml.
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  cargo-deny:
+    name: cargo-deny (advisories, licenses, sources)
+    # La action usa Docker, que solo esta disponible en runners Linux. El analisis
+    # sigue limitado al arbol de Windows por `[graph] targets` en deny.toml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
