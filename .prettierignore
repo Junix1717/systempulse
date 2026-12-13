@@ -1,0 +1,15 @@
+# Prettier formatea solo el frontend y su configuracion.
+
+# Generado o descargado
+node_modules/
+dist/
+coverage/
+.angular/
+target/
+package-lock.json
+
+# Rust lo formatea rustfmt; src-tauri/gen lo genera Tauri.
+src-tauri/
+
+# Documentacion: se edita a mano y no queremos que Prettier reescriba tablas ni ADRs.
+*.md

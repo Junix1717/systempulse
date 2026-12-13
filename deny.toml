@@ -1,0 +1,71 @@
+# Configuracion de cargo-deny: https://embarkstudios.github.io/cargo-deny/
+# Se ejecuta en CI con `cargo deny check` (tarea 1.6) y en local antes de anadir dependencias.
+
+[graph]
+# Solo se analiza el arbol de dependencias de la plataforma objetivo. Sin esto,
+# cargo-deny tambien revisaria crates de Linux/macOS que nunca se compilan aqui.
+targets = ["x86_64-pc-windows-msvc"]
+
+# --- Vulnerabilidades y crates abandonados (base de datos RustSec) -------------------
+[advisories]
+version = 2
+# Cada excepcion que se anada aqui debe llevar un comentario con el motivo.
+ignore = []
+
+# --- Licencias ----------------------------------------------------------------------
+# Lista blanca: cualquier licencia que no este aqui hace fallar el check.
+# Todas son permisivas y compatibles con distribuir SystemPulse como MIT OR Apache-2.0.
+[licenses]
+version = 2
+#
+# La lista refleja las licencias que aparecen hoy en el arbol: si una dependencia
+# nueva trae otra, el check falla y hay que revisarla antes de anadirla aqui.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+
+# MPL-2.0 (Mozilla Public License 2.0): copyleft debil y por archivo. Usar estos
+# crates sin modificarlos es compatible con distribuir SystemPulse como
+# MIT OR Apache-2.0; solo obligaria a publicar los archivos MPL que se modificaran.
+# Llegan todos de forma transitiva a traves de Tauri (tauri-utils -> dom_query, y
+# tauri -> dirs). Se permiten crate a crate, no globalmente, para que cualquier
+# otra dependencia MPL-2.0 vuelva a requerir revision.
+[[licenses.exceptions]]
+crate = "cssparser"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "cssparser-macros"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "dtoa-short"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "selectors"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "option-ext"
+allow = ["MPL-2.0"]
+
+# --- Dependencias prohibidas o duplicadas -------------------------------------------
+[bans]
+# Tauri arrastra varias versiones de algunos crates (windows-sys, etc.). Se avisa
+# para tenerlo a la vista, pero no se bloquea: no depende de nosotros.
+multiple-versions = "warn"
+# Dependencias con comodin (`*`) prohibidas: las versiones deben estar acotadas.
+wildcards = "deny"
+
+# --- Origen de los crates -----------------------------------------------------------
+[sources]
+# Solo crates.io; nada de repositorios git ni registros desconocidos.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

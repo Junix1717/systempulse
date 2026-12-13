@@ -1,0 +1,5 @@
+# Formato de Rust. Se mantiene casi todo por defecto: el valor de rustfmt es que
+# todo el ecosistema formatea igual.
+style_edition = "2024"
+# Coincide con .gitattributes y .editorconfig.
+newline_style = "Unix"

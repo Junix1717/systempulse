@@ -16,6 +16,9 @@ publish = false
 name = "systempulse_lib"
 crate-type = ["rlib"]
 
+[lints]
+workspace = true
+
 [build-dependencies]
 tauri-build.workspace = true
 

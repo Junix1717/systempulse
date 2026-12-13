@@ -21,6 +21,25 @@ license = "MIT OR Apache-2.0"
 authors = ["Jose Araya"]
 repository = "https://github.com/Junix1717/systempulse"
 
+# Lints comunes: cada crate los hereda con `[lints] workspace = true`.
+# En CI, clippy corre con `-D warnings`, asi que todo "warn" bloquea el merge.
+[workspace.lints.rust]
+# `unsafe` prohibido por defecto. Donde haga falta (llamadas a PDH/DXGI con el
+# crate `windows`) se permite solo en ese modulo con `#[allow(unsafe_code)]`,
+# de modo que cada uso queda visible y revisable.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+# Cada bloque `unsafe` debe llevar un comentario `// SAFETY:` que justifique por que es correcto.
+undocumented_unsafe_blocks = "warn"
+# Restos de depuracion o trabajo a medias que no deben llegar a main.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Los mensajes van por `tracing` (tarea 1.8), no por println!/eprintln!.
+print_stdout = "warn"
+print_stderr = "warn"
+
 # Versiones de dependencias compartidas: cada crate las usa con
 # `nombre.workspace = true`. Se rellena a medida que entren (cada una justificada).
 [workspace.dependencies]

@@ -1,0 +1,8 @@
+# rustup lee este archivo al entrar en el repo: garantiza que tu equipo y el CI
+# usan el canal estable con rustfmt y clippy instalados.
+# Se usa "stable" y no una version exacta para no tener que actualizarla a mano;
+# el minimo soportado lo fija `rust-version` en Cargo.toml.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

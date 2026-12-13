@@ -6,7 +6,7 @@ Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs
 
 SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar los recursos del equipo, como alternativa moderna al Administrador de tareas de Windows. Tiene dos objetivos: ser una herramienta real de uso personal y de portafolio, y servir para que el usuario aprenda Rust, programación de sistemas, concurrencia y arquitectura.
 
-**Estado actual:** Fase 1 en curso (aprobada el 2026-12-12). Hechas: 1.1 (toolchain verificado con `docs/setup-check.ps1`), 1.2 (repositorio Git y GitHub), 1.3 (workspace + `systempulse-core`) y 1.4 (Angular + Tauri: `npm run tauri dev` abre la ventana). Siguiente: 1.5. Cada tarea necesita pruebas en verde y un commit propuesto; la Fase 2 no empieza sin aprobación del usuario.
+**Estado actual:** Fase 1 en curso (aprobada el 2026-12-12). Hechas: 1.1 (toolchain verificado con `docs/setup-check.ps1`), 1.2 (repositorio Git y GitHub), 1.3 (workspace + `systempulse-core`) 1.4 (Angular + Tauri: `npm run tauri dev` abre la ventana) y 1.5 (herramientas de calidad). Siguiente: 1.6 (CI). Cada tarea necesita pruebas en verde y un commit propuesto; la Fase 2 no empieza sin aprobación del usuario.
 
 **Repositorio:** https://github.com/Junix1717/systempulse (público), rama `main`. Titular del copyright: Jose Araya. Identidad de Git configurada **solo en este repo** (`git config --local`) con el email noreply de GitHub; la configuración global del equipo tiene el email personal, así que nunca cambiar ni saltarse la identidad local.
 
@@ -142,7 +142,24 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - **Datos simulados solo en pruebas:** implementaciones falsas de `Collector` viven en `#[cfg(test)]` o fixtures, nunca en código de producción.
 - Pruebas de integración del núcleo con recolección real y SQLite en memoria (`crates/systempulse-core/tests/`); benchmarks con `criterion`.
 - Frontend: Vitest, `angular-eslint`, Prettier.
-- Antes de dar una tarea por terminada deben pasar: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `npm run lint`, `npm test`. `cargo-deny` en CI.
+- Antes de dar una tarea por terminada deben pasar todos estos comandos (los mismos que correrá el CI):
+
+  ```powershell
+  cargo fmt --all --check
+  cargo clippy --workspace --all-targets -- -D warnings
+  cargo test --workspace
+  cargo deny check
+  npm run lint
+  npm run format:check
+  npm test
+  npm run build
+  ```
+
+- **Lints de Rust** en `[workspace.lints]` (cada crate los hereda con `[lints] workspace = true`): `unsafe_code = "deny"`. Donde haga falta `unsafe` (PDH/DXGI), se permite solo en ese módulo con `#[allow(unsafe_code)]` y cada bloque lleva un comentario `// SAFETY:` (lo exige `clippy::undocumented_unsafe_blocks`). Tampoco se permiten `dbg!`, `todo!`, `unimplemented!`, `println!` ni `eprintln!` (los mensajes van por `tracing`).
+- **cargo-deny** (`deny.toml`, solo el árbol `x86_64-pc-windows-msvc`): las licencias son una lista blanca de las que aparecen hoy (MIT, Apache-2.0, BSD-3-Clause, Zlib, Unicode-3.0). MPL-2.0 solo se permite por crate (5 crates transitivos de Tauri). Una licencia nueva hace fallar el check y se revisa con el usuario antes de añadirla. Los crates duplicados solo dan aviso.
+- **npm 11** bloquea los scripts de instalación de paquetes no aprobados (`allowScripts`). Los 4 bloqueados hoy (esbuild, lmdb, msgpackr-extract, @parcel/watcher) no hacen falta; no aprobar scripts sin justificarlo. Por esa misma restricción, `ng add` falla: instalar el paquete con `npm install -D` y ejecutar su schematic con `ng generate <paquete>:ng-add`.
+- Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
+- `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
 
 ## Objetivos de consumo (propuestos, D5)

@@ -10,5 +10,8 @@ repository.workspace = true
 # Es parte de una aplicacion, no una libreria para crates.io.
 publish = false
 
+[lints]
+workspace = true
+
 # Regla de ADR 0001: este crate NUNCA depende de `tauri`.
 [dependencies]
