@@ -116,15 +116,51 @@ pub struct SampleContext {
     /// Reloj de pared en milisegundos Unix UTC: la marca de tiempo del
     /// [`Snapshot`](crate::model::Snapshot) de este ciclo.
     pub ts_ms: u64,
+    /// Qué datos opcionales pide alguien en este ciclo (tarea 2.9).
+    pub topics: Topics,
 }
 
 impl SampleContext {
-    /// Contexto con la hora actual de ambos relojes.
+    /// Contexto con la hora actual de ambos relojes y sin temas opcionales.
     #[must_use]
     pub fn now() -> Self {
         Self {
             now: Instant::now(),
             ts_ms: unix_millis(SystemTime::now()),
+            topics: Topics::default(),
+        }
+    }
+
+    /// El mismo contexto, pidiendo los temas `topics`.
+    #[must_use]
+    pub fn with_topics(self, topics: Topics) -> Self {
+        Self { topics, ..self }
+    }
+}
+
+/// Datos opcionales, que solo se recolectan si alguien está suscrito.
+///
+/// El resto del [`Snapshot`](crate::model::Snapshot) (CPU, memoria, discos y
+/// red) se recolecta siempre: cuesta ~3 ms por ciclo y lo necesitan el
+/// historial y la vista general.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Topic {
+    /// La lista de procesos (~5 ms por ciclo, la parte más cara: ADR 0006).
+    Processes,
+}
+
+/// Temas pedidos en un ciclo. Por defecto, ninguno.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Topics {
+    pub processes: bool,
+}
+
+impl Topics {
+    /// Si `topic` está pedido.
+    #[must_use]
+    pub const fn contains(self, topic: Topic) -> bool {
+        match topic {
+            Topic::Processes => self.processes,
         }
     }
 }
@@ -192,6 +228,7 @@ mod tests {
         let ctx_at = |ms| SampleContext {
             now: start + Duration::from_millis(ms),
             ts_ms: 0,
+            topics: Topics::default(),
         };
 
         assert_eq!(collector.collect(&ctx_at(0)), Ok(None), "primera muestra");

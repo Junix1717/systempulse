@@ -45,7 +45,8 @@ Hexagonal ligera en tres capas:
 | `collect::ProcessCollector`, `collect::process_detail` | ✅ Tarea 2.7. Todos los procesos con una llamada a `NtQuerySystemInformation` (sin abrirlos): CPU normalizado entre los procesadores lógicos (lectura anterior por PID y hora de creación) y conjunto de trabajo privado. El detalle (ruta, usuario, inicio, padre) se pide aparte; sin permisos llega parcial. No usa sysinfo: sin elevación dejaba a 0 los servicios |
 | `collect::pdh`, `collect::power`, `collect::psapi`, `collect::iphlp` y `collect::ntproc` (privados) | ✅ Tareas 2.3, 2.4, 2.6 y 2.7. **Únicos módulos con `unsafe`**. `ntproc` recorre la tabla de `NtQuerySystemInformation` comprobando cada límite (búfer reutilizado, `read_unaligned`) y abre procesos para el detalle con handles que se cierran en `Drop`; sus pruebas verifican los campos reservados contra APIs documentadas. `iphlp` lee `GetIfTable2` y libera la tabla con `FreeMibTable` en un `Drop`. `psapi` envuelve `GetPerformanceInfo` y `EnumPageFilesW` (con una función de retorno) y convierte páginas a bytes. `power` lee la base por núcleo (`CallNtPowerInformation` → `MaxMhz`). En `pdh`, `PdhQuery` es dueño del handle y lo cierra en `Drop`; los contadores se identifican con `CounterId`. No es `Send` (lo resolverá el sampler, 2.8) |
 | `error`: `CollectError` (`Os`, `Unavailable`) | ✅ Tarea 2.2. `Err` solo si no se produjo nada; los fallos parciales son campos `None` |
-| `engine::Sampler`, `engine::SystemSource` | ✅ Tarea 2.8. Hilo `systempulse-sampler` dueño de los recolectores (creados dentro del hilo: PDH no es `Send`); plazos `t0 + N·intervalo` esperados con `recv_timeout` sobre el canal de parada (despierta al instante al apagar); los plazos perdidos se saltan. Publica `Arc<Snapshot>` por `broadcast` y guarda los últimos 300 en un ring buffer (`Mutex` solo sobre el ring). Contadores atómicos (`SamplerStats`). Valores de [ADR 0006](adr/0006-frecuencias-y-retencion.md). Sin procesos ni configuración en caliente todavía (2.9 y 3.9) |
+| `engine::Sampler`, `engine::SystemSource` | ✅ Tarea 2.8. Hilo `systempulse-sampler` dueño de los recolectores (creados dentro del hilo: PDH no es `Send`); plazos `t0 + N·intervalo` esperados con `recv_timeout` sobre el canal de parada (despierta al instante al apagar); los plazos perdidos se saltan. Publica `Arc<Snapshot>` por `broadcast` y guarda los últimos 300 en un ring buffer (`Mutex` solo sobre el ring). Contadores atómicos (`SamplerStats`). Valores de [ADR 0006](adr/0006-frecuencias-y-retencion.md). Procesos bajo suscripción desde la 2.9 (fila siguiente); configuración en caliente en la 3.9 |
+| `engine::Topic`, `engine::TopicSubscription` | ✅ Tarea 2.9. `Sampler::subscribe_topic` devuelve una guarda RAII que cuenta suscriptores por tema con un atómico; el sampler pasa los temas activos en `SampleContext.topics`. `SystemSource` solo crea el recolector de procesos mientras hay suscriptores y lo suelta al quedarse sin ellos. El ring buffer guarda copias sin procesos. |
 | `store`, `config` | ⏳ Fase 3 y Fase 4. Los módulos se crean cuando tienen contenido real |
 | `analysis` | ⏳ v0.2+ |
 
@@ -58,7 +59,7 @@ Hexagonal ligera en tres capas:
 | `start_heartbeat(on_tick: Channel<u64>)` | `src/commands/system.rs` | ✅ (tarea 1.7). Es una prueba temporal del streaming |
 | `HeartbeatState` (generación `Arc<AtomicU64>`) | `src/commands/system.rs` | ✅ Garantiza un único heartbeat activo |
 | Logs con `tracing`: archivo diario (14 días) escrito en un hilo aparte, consola en debug, filtro `SYSTEMPULSE_LOG`, hook de `panic`, vaciado en `RunEvent::Exit` | `src/logging.rs`, `src/lib.rs` | ✅ (tarea 1.8) |
-| Puente bus → `Channel`, suscripciones | — | ⏳ Tareas 2.9 y 3.3 |
+| Puente bus → `Channel` | — | ⏳ Tarea 3.3 (las suscripciones del núcleo ya existen: tarea 2.9) |
 | Configuración: ventana 1280×800 (mínimo 960×600), CSP restrictiva, capabilities `core:default` | `tauri.conf.json`, `capabilities/default.json` | ✅ |
 
 ### Frontend (`src/`)
@@ -83,6 +84,7 @@ Hay dos patrones, y los dos están probados en la ventana real:
 
 - **Hoy:** el heartbeat corre en un hilo de SO dedicado (`std::thread`) con temporización por **deadline** (`inicio + N·intervalo`), probada con un test que verifica que el retraso no se acumula.
 - **Sampler (tarea 2.8):** un hilo de SO, único dueño de los recolectores y sin `Mutex` a su alrededor, que publica `Arc<Snapshot>` en un `tokio::sync::broadcast` y los guarda en un ring buffer. Plazos fijos con `recv_timeout`: en 10 min a 1 Hz el retraso no crece (ver [TESTING.md](TESTING.md)). El apagado es soltar el emisor del canal de parada y esperar al hilo (`Drop`).
+- **Suscripciones por tema (tarea 2.9):** cada vista que necesita procesos guarda una `TopicSubscription`; soltarla (también por un pánico) cancela la suscripción. Sin suscriptores, el recolector de procesos no existe y `SamplerStats::process_samples` no crece. Lo verifican las pruebas unitarias (fuente simulada) y de integración (recolectores reales).
 - **Planificado** (PHASE0 §8): un hilo escritor de SQLite con lotes. Lectores de historial en `spawn_blocking`. Configuración en caliente con `watch` y apagado ordenado con `CancellationToken`.
 
 ## Seguridad

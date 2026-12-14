@@ -23,8 +23,8 @@ _Actualizado: 2026-12-13._
 | 2.5 Recolector de discos | ✅ | PR #11 (`56abb05`) |
 | 2.6 Recolector de red | ✅ | PR #12 (`67e99d6`) |
 | 2.7 Recolector de procesos | ✅ | PR #13 (`610cf28`) |
-| 2.8 Sampler (deadline, broadcast, ring buffer) | 🔄 implementado; 10 min a 1 Hz sin deriva; pendiente de PR | rama `feat/sampler` |
-| 2.9 Suscripciones por tema | ⏳ | |
+| 2.8 Sampler (deadline, broadcast, ring buffer) | ✅ | PR #14 (`e7db6da`) |
+| 2.9 Suscripciones por tema | 🔄 implementado; pendiente de PR | rama `feat/subscriptions` |
 | 2.10 Benchmark de un ciclo | ⏳ | |
 
 **Al retomar, en este orden:**
@@ -145,6 +145,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 ### Concurrencia
 
 - **Sampler** en hilo de SO dedicado (`std::thread`), único dueño de los recolectores: **nada de `Mutex` alrededor de `System`**. Publica en `tokio::sync::broadcast`. **Implementado en la 2.8** (`systempulse_core::engine`): `Sampler::spawn(config, factory)` crea la fuente **dentro** del hilo (PDH no es `Send`) y devuelve su error; espera con `recv_timeout` sobre el canal de parada (soltar el emisor lo despierta: apagado inmediato); salta plazos perdidos (`SamplerStats::skipped`); ring buffer con `Mutex` solo sobre el ring; `SystemSource` = CPU + memoria + discos + red (sin procesos hasta la 2.9). `tokio` solo con `sync`. Las pruebas de temporización no exigen retraso 0: en Windows un temporizador despierta hasta ~15,6 ms tarde; se comprueba que **no crezca**.
+- **Suscripciones por tema (implementado en la 2.9):** `Sampler::subscribe_topic(Topic::Processes)` devuelve una `TopicSubscription` (guarda RAII: `Drop` resta el contador atómico del tema). Cada ciclo pasa los temas activos en `SampleContext.topics`; `SystemSource` crea el `ProcessCollector` al primer ciclo con suscriptores (ese snapshot sale sin procesos: un ciclo después ya hay % de CPU de un intervalo completo) y lo **suelta** al quedarse sin ellos (si no, el primer % al volver promediaría todo el hueco). `SamplerStats::process_samples` cuenta los snapshots con procesos. El ring buffer guarda copias **sin** procesos (ADR 0006). CPU, memoria, discos y red se recolectan siempre; el detalle por núcleo no es tema aparte: sale de la misma consulta PDH que el total (~0,3 ms).
 - **Puente UI:** tarea tokio por suscripción, con throttling propio. `Lagged` es aceptable (solo importa el último snapshot).
 - **Ciclo de vida de los streams:** `tauri::ipc::Channel::send` sigue devolviendo `Ok` después de recargar la página, aunque nadie escuche (comprobado en la tarea 1.7). Por tanto, un error de envío **no** sirve para saber que el frontend se fue: cada stream necesita una cancelación explícita (generación, `CancellationToken` o `unsubscribe`). El heartbeat de la 1.7 usa un contador de generación en `State`; las suscripciones de la 2.9/3.3 deben resolverlo igual.
 - **Escritor SQLite:** hilo dedicado, `mpsc` acotado, inserción por lotes cada 15–30 s en una transacción. La persistencia no puede perder datos en silencio.
