@@ -62,6 +62,9 @@ npm run build
 | `reserved_times_match_get_process_times`, `reserved_private_working_set_matches_get_process_memory_info`, `lists_well_known_processes`, `a_tiny_buffer_grows_until_it_fits`, `own_process_detail_is_readable`, `missing_process_gives_no_detail_and_no_panic`, `logical_processors_is_positive` | `crates/systempulse-core/src/collect/ntproc.rs` | Datos **reales**: los campos de `Reserved1` (hora de creación, tiempo de CPU, conjunto de trabajo privado) coinciden con `GetProcessTimes` y `GetProcessMemoryInfo` para el propio proceso; `System` (PID 4) aparece; el búfer crece si no basta; ruta y usuario del propio proceso; un PID inexistente no da detalle ni pánico |
 | `cpu_is_normalized_by_logical_processors`, `first_sample_of_a_process_has_no_cpu`, `a_reused_pid_does_not_inherit_the_old_cpu_time`, `the_idle_process_is_not_listed`, `a_parent_must_be_alive_and_older_than_the_child`, `filetimes_convert_to_unix_milliseconds` | `crates/systempulse-core/src/collect/process.rs` | Lógica con filas simuladas: normalización (un núcleo de 12 = 8,3 %, tope de 100), `null` en la primera muestra, PID reutilizado, PID 0 fuera, padre vivo y más antiguo, conversión de `FILETIME` |
 | `processes_add_up_to_the_total_cpu`, `a_busy_thread_shows_up_in_its_own_process`, `services_of_other_users_have_cpu_and_memory`, `detail_of_own_process_is_complete`, `protected_processes_give_partial_detail_without_panicking` | `crates/systempulse-core/tests/process.rs` (integración) | Datos **reales**: la suma del CPU de los procesos está a ±10 puntos del total de PDH en la misma ventana, con un hilo ocupado (criterio de aceptación de la 2.7); ese hilo aparece en el propio proceso; los `svchost.exe` tienen CPU y memoria sin elevación; detalle completo del propio proceso y parcial, sin pánico, de `System` |
+| `keeps_only_the_newest_items`, `zero_capacity_keeps_one`, `copies_share_the_same_allocation`, `empty_ring_has_no_latest` | `crates/systempulse-core/src/engine/ring.rs` | Ring buffer: desplaza al más viejo, capacidad mínima 1, las copias comparten el `Arc` |
+| `publishes_snapshots_to_subscribers_in_order`, `the_ring_keeps_the_last_snapshots`, `failed_cycles_are_counted_and_skipped`, `slow_cycles_skip_missed_deadlines_instead_of_bursting`, `deadlines_do_not_drift`, `shutdown_returns_promptly_even_with_a_long_interval`, `a_failing_source_is_reported_by_spawn`, `a_panicking_source_is_reported_by_spawn`, `dropping_the_sampler_stops_the_thread` | `crates/systempulse-core/src/engine/sampler.rs` | Con una fuente **simulada** (solo en `#[cfg(test)]`) e intervalos de 5–50 ms: orden de publicación, ring, ciclos fallidos, plazos saltados sin ráfagas, retraso que no crece, apagado inmediato y errores de arranque. Sin fallos en 30 ejecuciones seguidas y 10 con el equipo al 100 % de CPU |
+| `the_sampler_publishes_real_snapshots_on_schedule` | `crates/systempulse-core/tests/sampler.rs` (integración) | Recolectores **reales** a 500 ms: 5 snapshots con CPU, memoria y discos, en orden y a tiempo; ring lleno; ningún ciclo fallido |
 
 **Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 
@@ -145,6 +148,7 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 | `scripts/network-compare.ps1` | Comparación **automática** de la red con `Get-NetAdapter`, `Get-NetAdapterStatistics` y PDH, con tráfico de prueba (pings grandes al router, sin salir de la red local); sale con código 1 si algo supera su tolerancia |
 | `cargo run -p systempulse-core --example process_probe -- 5` | Los 8 procesos con más CPU y la suma de todos frente al total de PDH; con `--raw`, líneas `clave=valor`; con `--detail`, cuántos detalles llegan incompletos |
 | `scripts/process-compare.ps1` | Comparación **automática** de los procesos con `Get-Process` y PDH `Process V2`, con un hilo de carga en un proceso aparte; sale con código 1 si algo supera su tolerancia |
+| `cargo run --release -p systempulse-core --example sampler_probe -- 600` | Sampler real a 1 Hz durante N segundos: contadores cada minuto y veredicto del criterio de la 2.8 (código 1 si el retraso supera 50 ms o salta plazos) |
 
 ### Procedimiento (CPU)
 
@@ -293,6 +297,26 @@ Resultado del 2026-12-13 (i7-1255U, 12 procesadores lógicos, Windows 11 Home 26
 - **La memoria de los navegadores cambia en segundos.** La primera versión del script leía PDH varios segundos después del probe y daba diferencias de hasta 240 MB, y alguna muestra de PDH no válida (valor 0). Leídas una tras otra coinciden: ahora hace 3 rondas (probe y enseguida PDH), toma la menor diferencia de cada proceso y descarta las muestras con `Status` distinto de 0.
 - La suma queda por debajo del total: el tiempo de interrupciones y DPC no es de ningún proceso, y el de los que terminan dentro del intervalo se pierde.
 - La comparación de fuentes que llevó a `NtQuerySystemInformation` (sysinfo dejaba 173 de 310 procesos a 0) está en [REQUIREMENTS](REQUIREMENTS.md#procesos-rf-06).
+### Sampler (tarea 2.8): 10 minutos a 1 Hz
+
+Criterio de aceptación: sin retraso **acumulado** > 50 ms en 10 minutos a 1 Hz.
+
+```powershell
+cargo run --release -p systempulse-core --example sampler_probe -- 600
+```
+
+El ejemplo mide la **deriva** (retraso medio del último minuto menos el del primero) y falla si pasa de 50 ms o se salta algún plazo. La fluctuación de un ciclo aislado se informa aparte: en Windows un temporizador puede despertar hasta ~15,6 ms tarde, y el planificador, más con el equipo ocupado.
+
+Resultados del 2026-12-13 (i7-1255U, Windows 11 Home 26300, enchufado, uso normal del equipo), build de release:
+
+| Ejecución | Snapshots | Plazos saltados | Retraso primer / último minuto | Deriva | Fluctuación máx. | Ciclo más lento |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 600 en 600,0 s | 0 | Retraso final 14,8 ms | — | 63,0 ms | 347 ms |
+| 2 | 600 en 600,0 s | 0 | 28,3 / 7,8 ms | −20,5 ms ✅ | 644,6 ms | 1.542 ms |
+
+- **La primera ejecución** usaba un veredicto más estricto que el criterio (ningún ciclo aislado > 50 ms) y lo marcó como fallo por un despertar de 63 ms, aunque el retraso no se acumuló (último ciclo, 14,8 ms). Se corrigió el ejemplo para medir la deriva.
+- **Ciclos lentos al principio de la segunda:** los tres primeros tardaron 1.542, 813 y 329 ms, con el equipo ocupado (17,8 % de CPU en el primer minuto). No se reprodujo en 5 arranques nuevos ni en otra ejecución de 15 s (ningún recolector pasó de 43 ms). Se atribuye a actividad externa. El sampler respondió como debe: no encadenó muestras, no saltó plazos y volvió a su ritmo en el cuarto ciclo. Lo único lento de verdad es **crear** el recolector de CPU (450–600 ms, inicialización de PDH), que ocurre antes del primer plazo.
+- Las pruebas unitarias de temporización usan una fuente simulada con intervalos de 5–50 ms y comprueban que el retraso **no crezca**, no que sea 0. Sin fallos en 30 ejecuciones seguidas ni en 10 con el equipo al 100 % de CPU.
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.

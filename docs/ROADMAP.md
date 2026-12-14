@@ -54,8 +54,8 @@ Notas de la fase:
 | 2.4 | Recolector de memoria (`GetPerformanceInfo` + `EnumPageFilesW`) | ✅ [PR #10](https://github.com/Junix1717/systempulse/pull/10), `de925c1` |
 | 2.5 | Recolector de discos (capacidad + E/S como tasa) | ✅ [PR #11](https://github.com/Junix1717/systempulse/pull/11), `56abb05` |
 | 2.6 | Recolector de red (tasas + filtro de interfaces virtuales) | ✅ [PR #12](https://github.com/Junix1717/systempulse/pull/12), `67e99d6` |
-| 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | 🔄 rama `feat/process-collector`: implementado y validado automáticamente ([TESTING](TESTING.md)); pendiente de PR |
-| 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | ⏳ |
+| 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | ✅ [PR #13](https://github.com/Junix1717/systempulse/pull/13), `610cf28` |
+| 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | 🔄 rama `feat/sampler`: implementado; 10 min a 1 Hz sin deriva ([TESTING](TESTING.md)); pendiente de PR |
 | 2.9 | Suscripciones por tema | ⏳ |
 | 2.10 | Benchmark de un ciclo completo | ⏳ |
 
@@ -92,9 +92,10 @@ Detalladas a nivel de entregable en [PHASE0.md §12](PHASE0.md). Se desglosarán
 
 ## Decisiones pendientes y cuándo hacen falta
 
+Resueltas en la Fase 2: D6 (frecuencias y retención, [ADR 0006](adr/0006-frecuencias-y-retencion.md), 2026-12-13).
+
 | Decisión | Se necesita en |
 | --- | --- |
-| D6 — Frecuencias y retención por defecto | 2.8 y Fase 4 |
 | D7 — Componente propio para ECharts frente a `ngx-echarts` | 3.4 |
 | D8 — Barra de título personalizada | 3.1 |
 | D9 — Idioma de la interfaz | 3.1–3.2 |

@@ -2,7 +2,7 @@
 
 Describe la arquitectura **implementada hoy** y la planificada. El razonamiento completo (alternativas, riesgos, flujo de datos y estrategia de concurrencia) está en [PHASE0.md](PHASE0.md) §4–§9. Las decisiones cerradas están en [docs/adr/](adr/).
 
-_Última actualización: 2026-12-13 (tarea 2.7)._
+_Última actualización: 2026-12-13 (tarea 2.8)._
 
 ## Visión general
 
@@ -45,7 +45,8 @@ Hexagonal ligera en tres capas:
 | `collect::ProcessCollector`, `collect::process_detail` | ✅ Tarea 2.7. Todos los procesos con una llamada a `NtQuerySystemInformation` (sin abrirlos): CPU normalizado entre los procesadores lógicos (lectura anterior por PID y hora de creación) y conjunto de trabajo privado. El detalle (ruta, usuario, inicio, padre) se pide aparte; sin permisos llega parcial. No usa sysinfo: sin elevación dejaba a 0 los servicios |
 | `collect::pdh`, `collect::power`, `collect::psapi`, `collect::iphlp` y `collect::ntproc` (privados) | ✅ Tareas 2.3, 2.4, 2.6 y 2.7. **Únicos módulos con `unsafe`**. `ntproc` recorre la tabla de `NtQuerySystemInformation` comprobando cada límite (búfer reutilizado, `read_unaligned`) y abre procesos para el detalle con handles que se cierran en `Drop`; sus pruebas verifican los campos reservados contra APIs documentadas. `iphlp` lee `GetIfTable2` y libera la tabla con `FreeMibTable` en un `Drop`. `psapi` envuelve `GetPerformanceInfo` y `EnumPageFilesW` (con una función de retorno) y convierte páginas a bytes. `power` lee la base por núcleo (`CallNtPowerInformation` → `MaxMhz`). En `pdh`, `PdhQuery` es dueño del handle y lo cierra en `Drop`; los contadores se identifican con `CounterId`. No es `Send` (lo resolverá el sampler, 2.8) |
 | `error`: `CollectError` (`Os`, `Unavailable`) | ✅ Tarea 2.2. `Err` solo si no se produjo nada; los fallos parciales son campos `None` |
-| `engine`, `store`, `config` | ⏳ Fase 2 y Fase 4. Los módulos se crean cuando tienen contenido real |
+| `engine::Sampler`, `engine::SystemSource` | ✅ Tarea 2.8. Hilo `systempulse-sampler` dueño de los recolectores (creados dentro del hilo: PDH no es `Send`); plazos `t0 + N·intervalo` esperados con `recv_timeout` sobre el canal de parada (despierta al instante al apagar); los plazos perdidos se saltan. Publica `Arc<Snapshot>` por `broadcast` y guarda los últimos 300 en un ring buffer (`Mutex` solo sobre el ring). Contadores atómicos (`SamplerStats`). Valores de [ADR 0006](adr/0006-frecuencias-y-retencion.md). Sin procesos ni configuración en caliente todavía (2.9 y 3.9) |
+| `store`, `config` | ⏳ Fase 3 y Fase 4. Los módulos se crean cuando tienen contenido real |
 | `analysis` | ⏳ v0.2+ |
 
 ### `src-tauri`
@@ -81,7 +82,8 @@ Hay dos patrones, y los dos están probados en la ventana real:
 ## Concurrencia
 
 - **Hoy:** el heartbeat corre en un hilo de SO dedicado (`std::thread`) con temporización por **deadline** (`inicio + N·intervalo`), probada con un test que verifica que el retraso no se acumula.
-- **Planificado** (PHASE0 §8): un único hilo *sampler*, dueño de los recolectores y sin `Mutex`, que publica `Arc<Snapshot>` en un `tokio::sync::broadcast`. Un hilo escritor de SQLite con lotes. Lectores de historial en `spawn_blocking`. Configuración en caliente con `watch` y apagado ordenado con `CancellationToken`.
+- **Sampler (tarea 2.8):** un hilo de SO, único dueño de los recolectores y sin `Mutex` a su alrededor, que publica `Arc<Snapshot>` en un `tokio::sync::broadcast` y los guarda en un ring buffer. Plazos fijos con `recv_timeout`: en 10 min a 1 Hz el retraso no crece (ver [TESTING.md](TESTING.md)). El apagado es soltar el emisor del canal de parada y esperar al hilo (`Drop`).
+- **Planificado** (PHASE0 §8): un hilo escritor de SQLite con lotes. Lectores de historial en `spawn_blocking`. Configuración en caliente con `watch` y apagado ordenado con `CancellationToken`.
 
 ## Seguridad
 
@@ -101,7 +103,7 @@ systempulse/
 ├─ rustfmt.toml, deny.toml
 ├─ .cargo/config.toml     # variables de ts-rs (carpeta de salida, u64 como number)
 ├─ crates/systempulse-core/src/{lib.rs, paths.rs, error.rs, model/, collect/}
-├─ crates/systempulse-core/{tests/{cpu,memory,disk,network,process}.rs, examples/{cpu,memory,disk,network,process}_probe.rs}
+├─ crates/systempulse-core/{tests/{cpu,memory,disk,network,process,sampler}.rs, examples/{cpu,memory,disk,network,process,sampler}_probe.rs}
 ├─ src-tauri/
 │  ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/, icons/
 │  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
@@ -123,6 +125,7 @@ La estructura objetivo completa está en PHASE0 §6.
 | `tauri` 2.13, `tauri-build` 2.8 | src-tauri | Shell de escritorio e IPC (stack acordado) |
 | `systempulse-core` (ruta) | src-tauri | Núcleo propio |
 | `thiserror` 2 | systempulse-core | Errores tipados (`CollectError`) sin `Box<dyn Error>` (tarea 2.2). Ya estaba en el árbol |
+| `tokio` 1.54 (solo `sync`) | systempulse-core | `broadcast` para publicar cada `Arc<Snapshot>` a varios receptores (tarea 2.8). Sin runtime ni macros: el sampler es un `std::thread` y el runtime lo pone Tauri. Ya estaba en el árbol por Tauri |
 | `sysinfo` 0.40 (`system`, `disk`) | systempulse-core | Modelo de CPU, núcleos, versión de Windows, hostname, RAM total (tarea 2.3); volúmenes, capacidad, tipo y E/S por volumen (feature `disk`, tarea 2.5). Ni la memoria (2.4), ni la red (2.6), ni los procesos (2.7) salen de sysinfo. Exige Rust 1.95 |
 | `windows` 0.62 (`Wdk_System_SystemInformation`, `Win32_NetworkManagement_IpHelper`, `_Ndis`, `Win32_Security`, `Win32_System_Performance`, `_Power`, `_ProcessStatus`, `_Threading`, `_WindowsProgramming`) | systempulse-core (solo Windows) | PDH y `CallNtPowerInformation` (tarea 2.3); `GetPerformanceInfo` y `EnumPageFilesW` (tarea 2.4); `GetIfTable2` (tarea 2.6); `NtQuerySystemInformation`, `QueryFullProcessImageNameW` y el token del proceso (tarea 2.7). Misma versión que ya usa sysinfo: solo se compilan módulos nuevos del mismo crate |
 | `serde` 1 (`derive`), `ts-rs` 12 | systempulse-core | Serialización a JSON para el IPC y generación de los tipos TS (tarea 2.1). `serde_json` solo en pruebas |

@@ -1,0 +1,506 @@
+//! Hilo de muestreo con plazos fijos, broadcast y ring buffer.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use tokio::sync::broadcast;
+use tracing::{info, warn};
+
+use super::SamplerConfig;
+use super::ring::Ring;
+use crate::collect::{Collector, SampleContext};
+use crate::error::CollectError;
+use crate::model::Snapshot;
+
+/// Contadores del sampler, para verificar la temporización (tarea 2.8) y,
+/// más adelante, mostrarlos en diagnósticos.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SamplerStats {
+    /// Ciclos que produjeron un snapshot.
+    pub cycles: u64,
+    /// Ciclos en los que la fuente devolvió `Err` (no se publica nada).
+    pub failed: u64,
+    /// Plazos saltados porque un ciclo tardó más de un intervalo.
+    pub skipped: u64,
+    /// Retraso del último ciclo respecto a su plazo `t0 + N·intervalo`.
+    pub last_lateness: Duration,
+    /// Mayor retraso observado. Con plazos fijos no crece con el tiempo.
+    pub max_lateness: Duration,
+    /// Duración de la recolección en el último ciclo.
+    pub last_cycle: Duration,
+    /// Mayor duración de recolección observada.
+    pub max_cycle: Duration,
+}
+
+/// Contadores compartidos entre el hilo del sampler (escribe) y quien los
+/// consulta (lee). Atómicos: cada uno se actualiza sin bloquear a nadie.
+#[derive(Debug, Default)]
+struct SharedStats {
+    cycles: AtomicU64,
+    failed: AtomicU64,
+    skipped: AtomicU64,
+    last_lateness_ns: AtomicU64,
+    max_lateness_ns: AtomicU64,
+    last_cycle_ns: AtomicU64,
+    max_cycle_ns: AtomicU64,
+}
+
+impl SharedStats {
+    fn read(&self) -> SamplerStats {
+        let get = |value: &AtomicU64| value.load(Ordering::Relaxed);
+        SamplerStats {
+            cycles: get(&self.cycles),
+            failed: get(&self.failed),
+            skipped: get(&self.skipped),
+            last_lateness: Duration::from_nanos(get(&self.last_lateness_ns)),
+            max_lateness: Duration::from_nanos(get(&self.max_lateness_ns)),
+            last_cycle: Duration::from_nanos(get(&self.last_cycle_ns)),
+            max_cycle: Duration::from_nanos(get(&self.max_cycle_ns)),
+        }
+    }
+
+    fn record(&self, lateness: Duration, cycle: Duration) {
+        let lateness = nanos(lateness);
+        let cycle = nanos(cycle);
+        self.last_lateness_ns.store(lateness, Ordering::Relaxed);
+        self.max_lateness_ns.fetch_max(lateness, Ordering::Relaxed);
+        self.last_cycle_ns.store(cycle, Ordering::Relaxed);
+        self.max_cycle_ns.fetch_max(cycle, Ordering::Relaxed);
+    }
+}
+
+fn nanos(duration: Duration) -> u64 {
+    u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
+}
+
+/// Lo que comparten el hilo del sampler y su [`Sampler`].
+#[derive(Debug)]
+struct Shared {
+    sender: broadcast::Sender<Arc<Snapshot>>,
+    ring: Mutex<Ring<Snapshot>>,
+    stats: SharedStats,
+}
+
+/// Motor de muestreo: un hilo que produce un [`Snapshot`] por intervalo.
+///
+/// Al soltar el `Sampler` (o con [`Sampler::shutdown`]) el hilo termina de
+/// forma ordenada: se le avisa por un canal y se espera a que acabe.
+#[derive(Debug)]
+pub struct Sampler {
+    shared: Arc<Shared>,
+    /// Soltarlo despierta al hilo y lo hace terminar.
+    stop: Option<mpsc::Sender<()>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Sampler {
+    /// Arranca el hilo de muestreo.
+    ///
+    /// `make_source` se ejecuta **dentro** del hilo nuevo: así la fuente (con
+    /// recursos que no son `Send`, como la consulta PDH) nunca cruza de hilo.
+    /// `spawn` espera a que termine para devolver su error, si lo hay.
+    ///
+    /// La primera muestra llega un intervalo después de arrancar: los
+    /// recolectores toman su primera lectura al crearse y necesitan una
+    /// segunda para calcular tasas y porcentajes.
+    ///
+    /// # Errors
+    ///
+    /// El error de `make_source`, o [`CollectError::Unavailable`] si no se puede
+    /// crear el hilo.
+    ///
+    /// # Panics
+    ///
+    /// Si `config.interval` es cero.
+    pub fn spawn<C, F>(config: SamplerConfig, make_source: F) -> Result<Self, CollectError>
+    where
+        C: Collector<Output = Snapshot>,
+        F: FnOnce() -> Result<C, CollectError> + Send + 'static,
+    {
+        assert!(!config.interval.is_zero(), "el intervalo no puede ser cero");
+        let (sender, _) = broadcast::channel(config.channel_capacity.max(1));
+        let shared = Arc::new(Shared {
+            sender,
+            ring: Mutex::new(Ring::new(config.ring_capacity)),
+            stats: SharedStats::default(),
+        });
+        let (stop_tx, stop_rx) = mpsc::channel::<()>();
+        let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<(), CollectError>>(1);
+
+        let thread_shared = Arc::clone(&shared);
+        let thread = thread::Builder::new()
+            .name("systempulse-sampler".to_owned())
+            .spawn(move || {
+                let source = match make_source() {
+                    Ok(source) => {
+                        let _ = ready_tx.send(Ok(()));
+                        source
+                    }
+                    Err(err) => {
+                        let _ = ready_tx.send(Err(err));
+                        return;
+                    }
+                };
+                run(source, config.interval, &stop_rx, &thread_shared);
+            })
+            .map_err(|err| CollectError::Unavailable {
+                what: "hilo del sampler",
+                reason: err.to_string(),
+            })?;
+
+        match ready_rx.recv() {
+            Ok(Ok(())) => {
+                info!(
+                    interval_ms = config.interval.as_millis(),
+                    "sampler en marcha"
+                );
+                Ok(Self {
+                    shared,
+                    stop: Some(stop_tx),
+                    thread: Some(thread),
+                })
+            }
+            Ok(Err(err)) => {
+                let _ = thread.join();
+                Err(err)
+            }
+            // El hilo terminó sin avisar: `make_source` entró en pánico.
+            Err(_) => {
+                let _ = thread.join();
+                Err(CollectError::Unavailable {
+                    what: "fuente de snapshots",
+                    reason: "la inicialización entró en pánico".to_owned(),
+                })
+            }
+        }
+    }
+
+    /// Receptor de los snapshots que se publiquen a partir de ahora.
+    ///
+    /// Si el receptor se retrasa más de `channel_capacity` mensajes, recibe
+    /// `Lagged` y salta a los más recientes: para la UI solo importa el último.
+    #[must_use]
+    pub fn subscribe(&self) -> broadcast::Receiver<Arc<Snapshot>> {
+        self.shared.sender.subscribe()
+    }
+
+    /// Los snapshots del ring buffer, del más viejo al más nuevo.
+    #[must_use]
+    pub fn recent(&self) -> Vec<Arc<Snapshot>> {
+        self.ring().to_vec()
+    }
+
+    /// El último snapshot, si ya hay alguno.
+    #[must_use]
+    pub fn latest(&self) -> Option<Arc<Snapshot>> {
+        self.ring().latest()
+    }
+
+    #[must_use]
+    pub fn stats(&self) -> SamplerStats {
+        self.shared.stats.read()
+    }
+
+    /// Detiene el hilo y espera a que termine el ciclo en curso.
+    pub fn shutdown(mut self) {
+        self.stop_and_join();
+    }
+
+    fn ring(&self) -> std::sync::MutexGuard<'_, Ring<Snapshot>> {
+        // Un pánico mientras se tenía el lock no deja el ring a medias (cada
+        // operación es un `push` o una copia): se puede seguir usando.
+        self.shared
+            .ring
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn stop_and_join(&mut self) {
+        // Soltar el emisor desconecta el canal: `recv_timeout` vuelve al momento.
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            warn!("el hilo del sampler terminó con un pánico");
+        }
+    }
+}
+
+impl Drop for Sampler {
+    fn drop(&mut self) {
+        self.stop_and_join();
+    }
+}
+
+/// Bucle del hilo: espera al plazo, recolecta, publica.
+fn run<C>(mut source: C, interval: Duration, stop: &mpsc::Receiver<()>, shared: &Shared)
+where
+    C: Collector<Output = Snapshot>,
+{
+    let t0 = Instant::now();
+    let mut n: u32 = 0;
+    let mut failing = false;
+    loop {
+        n = n.saturating_add(1);
+        let mut deadline = t0 + interval * n;
+        let now = Instant::now();
+        // Si ya pasó más de un plazo, se saltan los perdidos en vez de
+        // encadenar muestras seguidas para «recuperar».
+        if now > deadline {
+            let behind = (now - deadline).as_nanos() / interval.as_nanos();
+            let missed = u32::try_from(behind).unwrap_or(u32::MAX);
+            if missed > 0 {
+                n = n.saturating_add(missed);
+                deadline = t0 + interval * n;
+                shared
+                    .stats
+                    .skipped
+                    .fetch_add(u64::from(missed), Ordering::Relaxed);
+            }
+        }
+        // Esperar al plazo **y** al aviso de parada con una sola llamada.
+        match stop.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
+        }
+
+        let woke = Instant::now();
+        let ctx = SampleContext::now();
+        let result = source.collect(&ctx);
+        shared
+            .stats
+            .record(woke.saturating_duration_since(deadline), woke.elapsed());
+        match result {
+            Ok(snapshot) => {
+                if failing {
+                    info!("el sampler vuelve a producir snapshots");
+                    failing = false;
+                }
+                let snapshot = Arc::new(snapshot);
+                shared
+                    .ring
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(Arc::clone(&snapshot));
+                shared.stats.cycles.fetch_add(1, Ordering::Relaxed);
+                // Sin receptores, `send` falla: no es un error, nadie escucha aún.
+                let _ = shared.sender.send(snapshot);
+            }
+            Err(err) => {
+                shared.stats.failed.fetch_add(1, Ordering::Relaxed);
+                if !failing {
+                    warn!(%err, "ciclo sin snapshot");
+                    failing = true;
+                }
+            }
+        }
+    }
+    info!("sampler detenido");
+}
+
+#[cfg(test)]
+mod tests {
+    //! Con una fuente falsa: los datos son de prueba y solo existen aquí.
+
+    use std::sync::atomic::AtomicU32;
+
+    use super::*;
+    use crate::model::{CpuMetrics, MemoryMetrics};
+
+    /// Fuente de prueba: cuenta sus llamadas, puede fallar en algunas y
+    /// tardar un tiempo fijo.
+    struct FakeSource {
+        calls: Arc<AtomicU32>,
+        fail_on: Vec<u32>,
+        delay: Duration,
+    }
+
+    impl Collector for FakeSource {
+        type Output = Snapshot;
+
+        fn collect(&mut self, ctx: &SampleContext) -> Result<Snapshot, CollectError> {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+            thread::sleep(self.delay);
+            if self.fail_on.contains(&call) {
+                return Err(CollectError::Unavailable {
+                    what: "prueba",
+                    reason: "fallo simulado".to_owned(),
+                });
+            }
+            Ok(snapshot(ctx.ts_ms, call))
+        }
+    }
+
+    fn snapshot(ts_ms: u64, call: u32) -> Snapshot {
+        Snapshot {
+            ts_ms,
+            cpu: CpuMetrics {
+                total_pct: Some(call as f32),
+                per_core_pct: vec![],
+                nominal_freq_mhz: None,
+                effective_freq_mhz: None,
+            },
+            memory: MemoryMetrics {
+                total_bytes: 0,
+                available_bytes: 0,
+                used_bytes: 0,
+                commit_used_bytes: 0,
+                commit_limit_bytes: 0,
+                pagefile_used_bytes: None,
+                pagefile_total_bytes: None,
+            },
+            disks: vec![],
+            networks: vec![],
+            processes: None,
+        }
+    }
+
+    fn config(interval_ms: u64, ring: usize) -> SamplerConfig {
+        SamplerConfig {
+            interval: Duration::from_millis(interval_ms),
+            ring_capacity: ring,
+            channel_capacity: 16,
+        }
+    }
+
+    fn fake(
+        fail_on: Vec<u32>,
+        delay: Duration,
+    ) -> (
+        Arc<AtomicU32>,
+        impl FnOnce() -> Result<FakeSource, CollectError> + Send + 'static,
+    ) {
+        let calls = Arc::new(AtomicU32::new(0));
+        let counter = Arc::clone(&calls);
+        (calls, move || {
+            Ok(FakeSource {
+                calls: counter,
+                fail_on,
+                delay,
+            })
+        })
+    }
+
+    #[test]
+    fn publishes_snapshots_to_subscribers_in_order() {
+        let (_, make) = fake(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(20, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+        let first = rx.blocking_recv().unwrap();
+        let second = rx.blocking_recv().unwrap();
+        let (a, b) = (first.cpu.total_pct.unwrap(), second.cpu.total_pct.unwrap());
+        assert!((b - a - 1.0).abs() < f32::EPSILON, "{a} -> {b}");
+        assert!(second.ts_ms >= first.ts_ms);
+    }
+
+    #[test]
+    fn the_ring_keeps_the_last_snapshots() {
+        let (_, make) = fake(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 3), make).unwrap();
+        let mut rx = sampler.subscribe();
+        for _ in 0..6 {
+            rx.blocking_recv().unwrap();
+        }
+        // `latest` antes que `recent`: si entre las dos llamadas llega otro
+        // snapshot, el último leído sigue estando en la copia del ring.
+        let latest = sampler.latest().unwrap();
+        let recent = sampler.recent();
+        assert_eq!(recent.len(), 3);
+        let calls: Vec<f32> = recent.iter().map(|s| s.cpu.total_pct.unwrap()).collect();
+        assert!(calls.windows(2).all(|w| w[1] > w[0]), "{calls:?}");
+        assert!(recent.iter().any(|s| Arc::ptr_eq(s, &latest)));
+    }
+
+    #[test]
+    fn failed_cycles_are_counted_and_skipped() {
+        let (_, make) = fake(vec![2, 3], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+        // Llegan la 1.ª y la 4.ª llamadas; la 2.ª y la 3.ª fallaron.
+        let mut seen = vec![];
+        while seen.len() < 2 {
+            seen.push(rx.blocking_recv().unwrap().cpu.total_pct.unwrap());
+        }
+        assert!(seen.iter().all(|c| ![2.0, 3.0].contains(c)), "{seen:?}");
+        assert!(sampler.stats().failed >= 2);
+    }
+
+    #[test]
+    fn slow_cycles_skip_missed_deadlines_instead_of_bursting() {
+        // Cada ciclo tarda 35 ms con un intervalo de 10 ms: se pierden plazos.
+        let (calls, make) = fake(vec![], Duration::from_millis(35));
+        let sampler = Sampler::spawn(config(10, 10), make).unwrap();
+        thread::sleep(Duration::from_millis(400));
+        let stats = sampler.stats();
+        sampler.shutdown();
+        assert!(stats.skipped > 0, "{stats:?}");
+        assert!(calls.load(Ordering::SeqCst) > 0);
+        // Con saltos, cada ciclo empieza como mucho ~1 intervalo tarde. Sin
+        // ellos, el retraso crecería ~25 ms por ciclo (> 250 ms en 400 ms).
+        assert!(stats.max_lateness < Duration::from_millis(100), "{stats:?}");
+    }
+
+    #[test]
+    fn deadlines_do_not_drift() {
+        // Cada ciclo tarda 10 ms de un intervalo de 50. Con `sleep(intervalo)`
+        // el retraso crecería ≥ 10 ms por ciclo: > 150 ms entre los primeros y
+        // los últimos de 20 ciclos. Con plazos fijos no crece. No se exige que
+        // sea 0: en Windows un temporizador puede despertar ~15,6 ms tarde y la
+        // máquina de CI puede estar cargada.
+        let (_, make) = fake(vec![], Duration::from_millis(10));
+        let sampler = Sampler::spawn(config(50, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+        let mut lateness = vec![];
+        for _ in 0..20 {
+            rx.blocking_recv().unwrap();
+            lateness.push(sampler.stats().last_lateness.as_secs_f64() * 1_000.0);
+        }
+        let mean = |values: &[f64]| values.iter().sum::<f64>() / values.len() as f64;
+        let (first, last) = (mean(&lateness[..5]), mean(&lateness[15..]));
+        assert!(
+            last - first < 40.0,
+            "el retraso crece: {first:.1} ms -> {last:.1} ms ({lateness:?})"
+        );
+    }
+    #[test]
+    fn shutdown_returns_promptly_even_with_a_long_interval() {
+        let (_, make) = fake(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(60_000, 10), make).unwrap();
+        let start = Instant::now();
+        sampler.shutdown();
+        assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_failing_source_is_reported_by_spawn() {
+        let result = Sampler::spawn(config(10, 10), || -> Result<FakeSource, CollectError> {
+            Err(CollectError::Os {
+                api: "Prueba",
+                code: 5,
+            })
+        });
+        assert!(matches!(result, Err(CollectError::Os { code: 5, .. })));
+    }
+
+    #[test]
+    fn a_panicking_source_is_reported_by_spawn() {
+        let result = Sampler::spawn(config(10, 10), || -> Result<FakeSource, CollectError> {
+            panic!("fallo al crear la fuente")
+        });
+        assert!(matches!(result, Err(CollectError::Unavailable { .. })));
+    }
+
+    #[test]
+    fn dropping_the_sampler_stops_the_thread() {
+        let (calls, make) = fake(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(5, 10), make).unwrap();
+        thread::sleep(Duration::from_millis(30));
+        drop(sampler);
+        let after_drop = calls.load(Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(30));
+        assert_eq!(calls.load(Ordering::SeqCst), after_drop);
+    }
+}
