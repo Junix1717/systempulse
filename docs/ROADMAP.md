@@ -55,8 +55,8 @@ Notas de la fase:
 | 2.5 | Recolector de discos (capacidad + E/S como tasa) | ✅ [PR #11](https://github.com/Junix1717/systempulse/pull/11), `56abb05` |
 | 2.6 | Recolector de red (tasas + filtro de interfaces virtuales) | ✅ [PR #12](https://github.com/Junix1717/systempulse/pull/12), `67e99d6` |
 | 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | ✅ [PR #13](https://github.com/Junix1717/systempulse/pull/13), `610cf28` |
-| 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | 🔄 rama `feat/sampler`: implementado; 10 min a 1 Hz sin deriva ([TESTING](TESTING.md)); pendiente de PR |
-| 2.9 | Suscripciones por tema | ⏳ |
+| 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | ✅ PR #14 (`e7db6da`): 10 min a 1 Hz sin deriva ([TESTING](TESTING.md)) |
+| 2.9 | Suscripciones por tema | 🔄 rama `feat/subscriptions`: implementado; sin suscriptores, `process_samples` no crece (pruebas unitarias y de integración); pendiente de PR |
 | 2.10 | Benchmark de un ciclo completo | ⏳ |
 
 ## Fase 3 — Interfaz y tiempo real

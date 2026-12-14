@@ -1,6 +1,6 @@
 //! Hilo de muestreo con plazos fijos, broadcast y ring buffer.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -11,7 +11,7 @@ use tracing::{info, warn};
 
 use super::SamplerConfig;
 use super::ring::Ring;
-use crate::collect::{Collector, SampleContext};
+use crate::collect::{Collector, SampleContext, Topic, Topics};
 use crate::error::CollectError;
 use crate::model::Snapshot;
 
@@ -33,6 +33,9 @@ pub struct SamplerStats {
     pub last_cycle: Duration,
     /// Mayor duración de recolección observada.
     pub max_cycle: Duration,
+    /// Snapshots que incluyeron la lista de procesos. Sin suscriptores a
+    /// [`Topic::Processes`] no crece: el recolector de procesos no se ejecuta.
+    pub process_samples: u64,
 }
 
 /// Contadores compartidos entre el hilo del sampler (escribe) y quien los
@@ -46,6 +49,7 @@ struct SharedStats {
     max_lateness_ns: AtomicU64,
     last_cycle_ns: AtomicU64,
     max_cycle_ns: AtomicU64,
+    process_samples: AtomicU64,
 }
 
 impl SharedStats {
@@ -59,6 +63,7 @@ impl SharedStats {
             max_lateness: Duration::from_nanos(get(&self.max_lateness_ns)),
             last_cycle: Duration::from_nanos(get(&self.last_cycle_ns)),
             max_cycle: Duration::from_nanos(get(&self.max_cycle_ns)),
+            process_samples: get(&self.process_samples),
         }
     }
 
@@ -82,6 +87,50 @@ struct Shared {
     sender: broadcast::Sender<Arc<Snapshot>>,
     ring: Mutex<Ring<Snapshot>>,
     stats: SharedStats,
+    /// Suscriptores de cada tema opcional.
+    processes_subscribers: AtomicUsize,
+}
+
+impl Shared {
+    fn subscribers(&self, topic: Topic) -> &AtomicUsize {
+        match topic {
+            Topic::Processes => &self.processes_subscribers,
+        }
+    }
+
+    /// Los temas con al menos un suscriptor ahora mismo.
+    fn active_topics(&self) -> Topics {
+        Topics {
+            processes: self.subscribers(Topic::Processes).load(Ordering::Relaxed) > 0,
+        }
+    }
+}
+
+/// Suscripción a un [`Topic`]: mientras exista, el sampler recolecta ese tema.
+///
+/// Se cancela al soltarla (`Drop`), también si quien la tenía termina con un
+/// pánico o se olvida de llamar a nada: no puede quedar un tema recolectándose
+/// sin nadie que lo use.
+#[derive(Debug)]
+#[must_use = "la suscripción se cancela al soltarla"]
+pub struct TopicSubscription {
+    shared: Arc<Shared>,
+    topic: Topic,
+}
+
+impl TopicSubscription {
+    #[must_use]
+    pub fn topic(&self) -> Topic {
+        self.topic
+    }
+}
+
+impl Drop for TopicSubscription {
+    fn drop(&mut self) {
+        self.shared
+            .subscribers(self.topic)
+            .fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 /// Motor de muestreo: un hilo que produce un [`Snapshot`] por intervalo.
@@ -126,6 +175,7 @@ impl Sampler {
             sender,
             ring: Mutex::new(Ring::new(config.ring_capacity)),
             stats: SharedStats::default(),
+            processes_subscribers: AtomicUsize::new(0),
         });
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<(), CollectError>>(1);
@@ -187,7 +237,29 @@ impl Sampler {
         self.shared.sender.subscribe()
     }
 
-    /// Los snapshots del ring buffer, del más viejo al más nuevo.
+    /// Pide que se recolecte `topic` mientras la suscripción devuelta exista.
+    ///
+    /// El cambio se nota en el siguiente ciclo. Los snapshots siguen llegando
+    /// por [`Sampler::subscribe`]; cada vista que necesite procesos guarda una
+    /// suscripción, y el tema se recolecta mientras quede alguna.
+    pub fn subscribe_topic(&self, topic: Topic) -> TopicSubscription {
+        self.shared
+            .subscribers(topic)
+            .fetch_add(1, Ordering::Relaxed);
+        TopicSubscription {
+            shared: Arc::clone(&self.shared),
+            topic,
+        }
+    }
+
+    /// Cuántas suscripciones tiene `topic` ahora mismo.
+    #[must_use]
+    pub fn subscribers(&self, topic: Topic) -> usize {
+        self.shared.subscribers(topic).load(Ordering::Relaxed)
+    }
+
+    /// Los snapshots del ring buffer, del más viejo al más nuevo. No incluyen
+    /// procesos (ADR 0006): solo sirven para precargar gráficos.
     #[must_use]
     pub fn recent(&self) -> Vec<Arc<Snapshot>> {
         self.ring().to_vec()
@@ -268,7 +340,7 @@ where
         }
 
         let woke = Instant::now();
-        let ctx = SampleContext::now();
+        let ctx = SampleContext::now().with_topics(shared.active_topics());
         let result = source.collect(&ctx);
         shared
             .stats
@@ -280,11 +352,17 @@ where
                     failing = false;
                 }
                 let snapshot = Arc::new(snapshot);
+                let for_ring = if snapshot.processes.is_some() {
+                    shared.stats.process_samples.fetch_add(1, Ordering::Relaxed);
+                    Arc::new(without_processes(&snapshot))
+                } else {
+                    Arc::clone(&snapshot)
+                };
                 shared
                     .ring
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .push(Arc::clone(&snapshot));
+                    .push(for_ring);
                 shared.stats.cycles.fetch_add(1, Ordering::Relaxed);
                 // Sin receptores, `send` falla: no es un error, nadie escucha aún.
                 let _ = shared.sender.send(snapshot);
@@ -301,6 +379,19 @@ where
     info!("sampler detenido");
 }
 
+/// Copia sin la lista de procesos, para el ring buffer: 300 listas de ~300
+/// procesos ocuparían varios MB para algo que ninguna vista precarga.
+fn without_processes(snapshot: &Snapshot) -> Snapshot {
+    Snapshot {
+        ts_ms: snapshot.ts_ms,
+        cpu: snapshot.cpu.clone(),
+        memory: snapshot.memory.clone(),
+        disks: snapshot.disks.clone(),
+        networks: snapshot.networks.clone(),
+        processes: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! Con una fuente falsa: los datos son de prueba y solo existen aquí.
@@ -311,9 +402,11 @@ mod tests {
     use crate::model::{CpuMetrics, MemoryMetrics};
 
     /// Fuente de prueba: cuenta sus llamadas, puede fallar en algunas y
-    /// tardar un tiempo fijo.
+    /// tardar un tiempo fijo. Si el ciclo pide procesos, cuenta esa
+    /// recolección aparte y devuelve una lista (vacía).
     struct FakeSource {
         calls: Arc<AtomicU32>,
+        process_calls: Arc<AtomicU32>,
         fail_on: Vec<u32>,
         delay: Duration,
     }
@@ -330,7 +423,12 @@ mod tests {
                     reason: "fallo simulado".to_owned(),
                 });
             }
-            Ok(snapshot(ctx.ts_ms, call))
+            let mut snapshot = snapshot(ctx.ts_ms, call);
+            if ctx.topics.contains(Topic::Processes) {
+                self.process_calls.fetch_add(1, Ordering::SeqCst);
+                snapshot.processes = Some(vec![]);
+            }
+            Ok(snapshot)
         }
     }
 
@@ -366,22 +464,122 @@ mod tests {
         }
     }
 
-    fn fake(
+    type MakeFake = Box<dyn FnOnce() -> Result<FakeSource, CollectError> + Send>;
+
+    /// Devuelve los contadores de llamadas y de recolecciones de procesos, y
+    /// la función que crea la fuente.
+    fn fake_counting(
         fail_on: Vec<u32>,
         delay: Duration,
-    ) -> (
-        Arc<AtomicU32>,
-        impl FnOnce() -> Result<FakeSource, CollectError> + Send + 'static,
-    ) {
+    ) -> (Arc<AtomicU32>, Arc<AtomicU32>, MakeFake) {
         let calls = Arc::new(AtomicU32::new(0));
-        let counter = Arc::clone(&calls);
-        (calls, move || {
+        let process_calls = Arc::new(AtomicU32::new(0));
+        let (c, p) = (Arc::clone(&calls), Arc::clone(&process_calls));
+        let make = Box::new(move || {
             Ok(FakeSource {
-                calls: counter,
+                calls: c,
+                process_calls: p,
                 fail_on,
                 delay,
             })
-        })
+        });
+        (calls, process_calls, make)
+    }
+
+    fn fake(fail_on: Vec<u32>, delay: Duration) -> (Arc<AtomicU32>, MakeFake) {
+        let (calls, _, make) = fake_counting(fail_on, delay);
+        (calls, make)
+    }
+
+    /// Recibe hasta que llegue un snapshot que cumpla `wanted` (o falla tras 200).
+    fn recv_until(
+        rx: &mut broadcast::Receiver<Arc<Snapshot>>,
+        wanted: impl Fn(&Snapshot) -> bool,
+    ) -> Arc<Snapshot> {
+        for _ in 0..200 {
+            let snapshot = rx.blocking_recv().unwrap();
+            if wanted(&snapshot) {
+                return snapshot;
+            }
+        }
+        panic!("no llegó el snapshot esperado");
+    }
+
+    #[test]
+    fn without_topic_subscribers_processes_are_not_collected() {
+        let (_, process_calls, make) = fake_counting(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+        for _ in 0..5 {
+            assert!(rx.blocking_recv().unwrap().processes.is_none());
+        }
+        assert_eq!(sampler.subscribers(Topic::Processes), 0);
+        assert_eq!(process_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(sampler.stats().process_samples, 0);
+    }
+
+    #[test]
+    fn a_topic_subscription_turns_processes_on_and_dropping_it_off() {
+        let (_, process_calls, make) = fake_counting(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+
+        let subscription = sampler.subscribe_topic(Topic::Processes);
+        assert_eq!(subscription.topic(), Topic::Processes);
+        assert_eq!(sampler.subscribers(Topic::Processes), 1);
+        recv_until(&mut rx, |s| s.processes.is_some());
+        assert!(sampler.stats().process_samples >= 1);
+
+        drop(subscription);
+        assert_eq!(sampler.subscribers(Topic::Processes), 0);
+        // El ciclo en curso pudo leer los temas antes de soltar la suscripción:
+        // como mucho llega un snapshot más con procesos.
+        recv_until(&mut rx, |s| s.processes.is_none());
+        let after = process_calls.load(Ordering::SeqCst);
+        for _ in 0..5 {
+            assert!(rx.blocking_recv().unwrap().processes.is_none());
+        }
+        assert_eq!(process_calls.load(Ordering::SeqCst), after);
+    }
+
+    #[test]
+    fn processes_stay_on_while_any_subscription_remains() {
+        let (_, _, make) = fake_counting(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+        let first = sampler.subscribe_topic(Topic::Processes);
+        let second = sampler.subscribe_topic(Topic::Processes);
+        assert_eq!(sampler.subscribers(Topic::Processes), 2);
+        drop(first);
+        recv_until(&mut rx, |s| s.processes.is_some());
+        for _ in 0..3 {
+            assert!(rx.blocking_recv().unwrap().processes.is_some());
+        }
+        drop(second);
+        recv_until(&mut rx, |s| s.processes.is_none());
+    }
+
+    #[test]
+    fn the_ring_never_keeps_processes() {
+        let (_, _, make) = fake_counting(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 50), make).unwrap();
+        let mut rx = sampler.subscribe();
+        let _subscription = sampler.subscribe_topic(Topic::Processes);
+        for _ in 0..3 {
+            recv_until(&mut rx, |s| s.processes.is_some());
+        }
+        let recent = sampler.recent();
+        assert!(!recent.is_empty());
+        assert!(recent.iter().all(|s| s.processes.is_none()));
+    }
+
+    #[test]
+    fn a_subscription_outliving_the_sampler_is_harmless() {
+        let (_, _, make) = fake_counting(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 10), make).unwrap();
+        let subscription = sampler.subscribe_topic(Topic::Processes);
+        sampler.shutdown();
+        drop(subscription);
     }
 
     #[test]

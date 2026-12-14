@@ -29,7 +29,8 @@ mod source;
 
 use std::time::Duration;
 
-pub use sampler::{Sampler, SamplerStats};
+pub use crate::collect::{Topic, Topics};
+pub use sampler::{Sampler, SamplerStats, TopicSubscription};
 #[cfg(windows)]
 pub use source::SystemSource;
 
