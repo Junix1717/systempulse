@@ -24,8 +24,8 @@ _Actualizado: 2026-12-13._
 | 2.6 Recolector de red | ✅ | PR #12 (`67e99d6`) |
 | 2.7 Recolector de procesos | ✅ | PR #13 (`610cf28`) |
 | 2.8 Sampler (deadline, broadcast, ring buffer) | ✅ | PR #14 (`e7db6da`) |
-| 2.9 Suscripciones por tema | 🔄 implementado; pendiente de PR | rama `feat/subscriptions` |
-| 2.10 Benchmark de un ciclo | ⏳ | |
+| 2.9 Suscripciones por tema | ✅ | PR #15 (`7d3e061`) |
+| 2.10 Benchmark de un ciclo | 🔄 1,24 ms / 4,82 ms (criterio < 5 / < 30 ms); pendiente de PR | rama `perf/cycle-benchmark` |
 
 **Al retomar, en este orden:**
 
@@ -182,7 +182,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 ## Pruebas y calidad
 
 - **Datos simulados solo en pruebas:** implementaciones falsas de `Collector` viven en `#[cfg(test)]` o fixtures, nunca en código de producción.
-- Pruebas de integración del núcleo con recolección real y SQLite en memoria (`crates/systempulse-core/tests/`); benchmarks con `criterion`.
+- Pruebas de integración del núcleo con recolección real y SQLite en memoria (`crates/systempulse-core/tests/`); benchmarks con `criterion` (sin features por defecto) en `crates/systempulse-core/benches/`: `cargo bench -p systempulse-core --bench cycle`. El CI no los ejecuta (en un runner compartido el tiempo es ruido); clippy sí los compila.
 - Frontend: Vitest, `angular-eslint`, Prettier.
 - Antes de dar una tarea por terminada deben pasar todos estos comandos (los mismos que correrá el CI):
 

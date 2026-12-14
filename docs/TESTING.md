@@ -151,6 +151,7 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 | `cargo run -p systempulse-core --example process_probe -- 5` | Los 8 procesos con más CPU y la suma de todos frente al total de PDH; con `--raw`, líneas `clave=valor`; con `--detail`, cuántos detalles llegan incompletos |
 | `scripts/process-compare.ps1` | Comparación **automática** de los procesos con `Get-Process` y PDH `Process V2`, con un hilo de carga en un proceso aparte; sale con código 1 si algo supera su tolerancia |
 | `cargo run --release -p systempulse-core --example sampler_probe -- 600` | Sampler real a 1 Hz durante N segundos: contadores cada minuto y veredicto del criterio de la 2.8 (código 1 si el retraso supera 50 ms o salta plazos) |
+| `cargo bench -p systempulse-core --bench cycle` | Benchmark (criterion) de un ciclo con y sin procesos y de cada recolector (tarea 2.10). Ver «Benchmark de un ciclo» |
 
 ### Procedimiento (CPU)
 
@@ -319,6 +320,31 @@ Resultados del 2026-12-13 (i7-1255U, Windows 11 Home 26300, enchufado, uso norma
 - **La primera ejecución** usaba un veredicto más estricto que el criterio (ningún ciclo aislado > 50 ms) y lo marcó como fallo por un despertar de 63 ms, aunque el retraso no se acumuló (último ciclo, 14,8 ms). Se corrigió el ejemplo para medir la deriva.
 - **Ciclos lentos al principio de la segunda:** los tres primeros tardaron 1.542, 813 y 329 ms, con el equipo ocupado (17,8 % de CPU en el primer minuto). No se reprodujo en 5 arranques nuevos ni en otra ejecución de 15 s (ningún recolector pasó de 43 ms). Se atribuye a actividad externa. El sampler respondió como debe: no encadenó muestras, no saltó plazos y volvió a su ritmo en el cuarto ciclo. Lo único lento de verdad es **crear** el recolector de CPU (450–600 ms, inicialización de PDH), que ocurre antes del primer plazo.
 - Las pruebas unitarias de temporización usan una fuente simulada con intervalos de 5–50 ms y comprueban que el retraso **no crezca**, no que sea 0. Sin fallos en 30 ejecuciones seguidas ni en 10 con el equipo al 100 % de CPU.
+### Benchmark de un ciclo (tarea 2.10)
+
+```powershell
+cargo bench -p systempulse-core --bench cycle
+```
+
+`benches/cycle.rs` (criterion) mide un ciclo completo de `SystemSource` con y sin la lista de procesos, y cada recolector por separado. Mide solo la recolección, no la espera hasta el plazo. En el caso con procesos, el ciclo que crea el recolector queda fuera de la medición. El CI no lo ejecuta: en un runner compartido el tiempo es ruido.
+
+Criterio de PHASE0 §12 (objetivo inicial): un ciclo sin procesos < 5 ms y con procesos < 30 ms.
+
+Resultados del 2026-12-14 (i7-1255U, Windows 11 Home 26300, **con batería** al 96 %, plan Equilibrado), mediana con su intervalo de confianza del 95 %:
+
+| Medición | Tiempo | Objetivo |
+| --- | --- | --- |
+| `cycle/system` (CPU + memoria + discos + red) | **1,24 ms** (1,20–1,28) | < 5 ms ✅ |
+| `cycle/system+processes` | **4,82 ms** (4,68–5,03) | < 30 ms ✅ |
+| `collector/cpu` | 94 µs | |
+| `collector/memory` | 26 µs | |
+| `collector/disks` | 132 µs | |
+| `collector/network` | 842 µs | |
+| `collector/processes` | 3,14 ms | |
+
+- **Criterion repite el ciclo sin pausa**, con cachés calientes y la CPU a frecuencia alta. A 1 Hz cada ciclo arranca en frío y cuesta más: la medición del ADR 0006, una muestra por segundo, dio ~2,7 ms sin procesos y ~7,7 ms con procesos. Ambas cifras cumplen el criterio con margen, así que no hace falta ajustarlo.
+- **Los procesos son ~75 % del ciclo,** y la red es lo más caro del resto (`GetIfTable2` devuelve todas las interfaces, también las virtuales que luego se filtran). Por eso los procesos solo se recolectan con suscriptores (tarea 2.9).
+- **Para comparar en el futuro,** usar las mismas condiciones. Criterion guarda la última ejecución en `target/criterion` e informa del cambio respecto a ella.
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.
@@ -354,7 +380,5 @@ Lectura de la línea base:
 
 ## Pendiente
 
-- Pruebas de integración del núcleo con recolección real (Fase 2, `crates/systempulse-core/tests/`).
-- Benchmarks con `criterion` (tarea 2.10).
 - Comparación manual de métricas con el Administrador de tareas (criterio del MVP).
 - Prueba manual de PDH con Windows en es-MX antes de cerrar la Fase 2.
