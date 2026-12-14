@@ -31,7 +31,7 @@ pub use cpu::CpuMetrics;
 pub use disk::{DiskKind, DiskMetrics};
 pub use memory::MemoryMetrics;
 pub use network::NetworkMetrics;
-pub use process::ProcessMetrics;
+pub use process::{ProcessDetail, ProcessMetrics};
 pub use snapshot::Snapshot;
 pub use static_info::StaticInfo;
 

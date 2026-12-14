@@ -4,16 +4,23 @@
  * Consumo de un proceso en un ciclo (RF-06).
  *
  * El detalle (ruta, usuario, inicio, padre) no va aquí: se pide bajo demanda con
- * `get_process_detail` para no enviarlo cada segundo por cada proceso.
+ * `get_process_detail` ([`ProcessDetail`]) para no enviarlo cada segundo por
+ * cada proceso.
  */
-export type ProcessMetrics = { pid: number, name: string, 
+export type ProcessMetrics = { pid: number, 
+/**
+ * Nombre del ejecutable, por ejemplo `chrome.exe`.
+ */
+name: string, 
 /**
  * Uso de CPU **normalizado entre los procesadores lógicos**, de 0 a 100, como el
  * Administrador de tareas (la suma de todos los procesos no pasa de 100).
+ * `None` en la primera muestra del proceso.
  */
 cpuPct: number | null, 
 /**
- * Memoria del proceso en bytes. Si es el working set o la memoria privada se
- * decide en la tarea 2.7.
+ * **Conjunto de trabajo privado** en bytes: la memoria física que solo usa
+ * este proceso. Es la columna «Memoria» del Administrador de tareas (no el
+ * *working set* completo, que cuenta también las DLL compartidas).
  */
 memoryBytes: number, };

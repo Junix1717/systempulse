@@ -53,8 +53,8 @@ Notas de la fase:
 | 2.3 | Recolector de CPU (sysinfo) + frecuencia efectiva (PDH) | ✅ [PR #9](https://github.com/Junix1717/systempulse/pull/9), `087acae` |
 | 2.4 | Recolector de memoria (`GetPerformanceInfo` + `EnumPageFilesW`) | ✅ [PR #10](https://github.com/Junix1717/systempulse/pull/10), `de925c1` |
 | 2.5 | Recolector de discos (capacidad + E/S como tasa) | ✅ [PR #11](https://github.com/Junix1717/systempulse/pull/11), `56abb05` |
-| 2.6 | Recolector de red (tasas + filtro de interfaces virtuales) | 🔄 rama `feat/network-collector`: implementado y validado automáticamente ([TESTING](TESTING.md)); pendiente de PR |
-| 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | ⏳ |
+| 2.6 | Recolector de red (tasas + filtro de interfaces virtuales) | ✅ [PR #12](https://github.com/Junix1717/systempulse/pull/12), `67e99d6` |
+| 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | 🔄 rama `feat/process-collector`: implementado y validado automáticamente ([TESTING](TESTING.md)); pendiente de PR |
 | 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | ⏳ |
 | 2.9 | Suscripciones por tema | ⏳ |
 | 2.10 | Benchmark de un ciclo completo | ⏳ |
