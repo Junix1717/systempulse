@@ -22,8 +22,8 @@ _Actualizado: 2026-12-13._
 | 2.4 Recolector de memoria | ✅ | PR #10 (`de925c1`) |
 | 2.5 Recolector de discos | ✅ | PR #11 (`56abb05`) |
 | 2.6 Recolector de red | ✅ | PR #12 (`67e99d6`) |
-| 2.7 Recolector de procesos | 🔄 implementado y validado automáticamente; pendiente de PR | rama `feat/process-collector` |
-| 2.8 Sampler (deadline, broadcast, ring buffer) | ⏳ | necesita D6 |
+| 2.7 Recolector de procesos | ✅ | PR #13 (`610cf28`) |
+| 2.8 Sampler (deadline, broadcast, ring buffer) | 🔄 implementado; 10 min a 1 Hz sin deriva; pendiente de PR | rama `feat/sampler` |
 | 2.9 Suscripciones por tema | ⏳ | |
 | 2.10 Benchmark de un ciclo | ⏳ | |
 
@@ -32,8 +32,7 @@ _Actualizado: 2026-12-13._
 
 1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
 2. Seguir con la primera tarea ⏳ de la tabla. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
-3. Antes de la 2.8, cerrar **D6** (frecuencias y retención por defecto) con el usuario.
-4. Antes de cerrar la Fase 2, **pruebas manuales agrupadas en una sola petición al usuario**: PDH con Windows en es-MX (R9) y aparición y desaparición de un pendrive USB (2.5). **La Fase 3 no empieza sin aprobación explícita del usuario.**
+3. Antes de cerrar la Fase 2, **pruebas manuales agrupadas en una sola petición al usuario**: PDH con Windows en es-MX (R9) y aparición y desaparición de un pendrive USB (2.5). **La Fase 3 no empieza sin aprobación explícita del usuario.**
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
 
 - Rama por tarea (`feat/…`, `ci/…`, `docs/…`) → checks locales en verde → commit (Conventional Commits, con el trailer `Co-Authored-By` de Claude) → push → PR con descripción en inglés → CI en verde → **fusionar solo con aprobación del usuario**, con squash y `--delete-branch`.
@@ -145,7 +144,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 ### Concurrencia
 
-- **Sampler** en hilo de SO dedicado (`std::thread`), único dueño de los recolectores: **nada de `Mutex` alrededor de `System`**. Publica en `tokio::sync::broadcast`.
+- **Sampler** en hilo de SO dedicado (`std::thread`), único dueño de los recolectores: **nada de `Mutex` alrededor de `System`**. Publica en `tokio::sync::broadcast`. **Implementado en la 2.8** (`systempulse_core::engine`): `Sampler::spawn(config, factory)` crea la fuente **dentro** del hilo (PDH no es `Send`) y devuelve su error; espera con `recv_timeout` sobre el canal de parada (soltar el emisor lo despierta: apagado inmediato); salta plazos perdidos (`SamplerStats::skipped`); ring buffer con `Mutex` solo sobre el ring; `SystemSource` = CPU + memoria + discos + red (sin procesos hasta la 2.9). `tokio` solo con `sync`. Las pruebas de temporización no exigen retraso 0: en Windows un temporizador despierta hasta ~15,6 ms tarde; se comprueba que **no crezca**.
 - **Puente UI:** tarea tokio por suscripción, con throttling propio. `Lagged` es aceptable (solo importa el último snapshot).
 - **Ciclo de vida de los streams:** `tauri::ipc::Channel::send` sigue devolviendo `Ok` después de recargar la página, aunque nadie escuche (comprobado en la tarea 1.7). Por tanto, un error de envío **no** sirve para saber que el frontend se fue: cada stream necesita una cancelación explícita (generación, `CancellationToken` o `unsubscribe`). El heartbeat de la 1.7 usa un contador de generación en `State`; las suscripciones de la 2.9/3.3 deben resolverlo igual.
 - **Escritor SQLite:** hilo dedicado, `mpsc` acotado, inserción por lotes cada 15–30 s en una transacción. La persistencia no puede perder datos en silencio.
@@ -282,6 +281,7 @@ Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: 
   - D4 — hardware de desarrollo: único equipo, descrito en «Entorno de desarrollo» (confirmado el 2026-12-12).
   - D10 — licencia dual MIT OR Apache-2.0 y repo público desde el primer commit (aprobada el 2026-12-12, ADR 0004).
   - D5 — objetivos de consumo (aprobada el 2026-12-13, ADR 0005): se exigen en la 3.5 y la 4.8; la 1.10 solo registra la línea base.
-- **Pueden esperar a su fase:** D6–D9 y D11–D13 (ver PHASE0 §13). En qué tarea hace falta cada una: tabla final de [docs/ROADMAP.md](docs/ROADMAP.md). La próxima es **D6 (frecuencias y retención por defecto), en la tarea 2.8**; en la Fase 2 no hace falta ninguna antes.
+  - D6 — frecuencias y retención (aprobada el 2026-12-13, [ADR 0006](docs/adr/0006-frecuencias-y-retencion.md)): muestreo y UI a 1 s (0,5–5 s); procesos a 1 s solo con suscriptores; *ring buffer* de 300 snapshots sin procesos; almacenamiento crudo cada 5 s (1–60 s) con la **media** de la ventana; retención 48 h / 30 d / 365 d; procesos top 10 + 10 cada 60 s, 7 días. Coste medido de un ciclo: ~8 ms, ~0,07 % de CPU.
+- **Pueden esperar a su fase:** D7–D9 y D11–D13 (ver PHASE0 §13). En qué tarea hace falta cada una: tabla final de [docs/ROADMAP.md](docs/ROADMAP.md). En la Fase 2 ya no queda ninguna.
 
 Actualizar este archivo cuando se resuelva cada decisión.

@@ -78,9 +78,15 @@ ts-rs = "12.0.1"
 # desde `#[error("...")]`. Ya estaba en el arbol por Tauri y ts-rs.
 thiserror = "2.0.21"
 
+# Motor de muestreo (tarea 2.8, PHASE0 §7): `broadcast` publica cada `Arc<Snapshot>`
+# a varios receptores (puente con la UI, escritor de SQLite). Solo la feature `sync`:
+# sin runtime ni macros (el sampler es un `std::thread`; Tauri aporta el runtime).
+# Ya la compilaba Tauri (1.54.2): no anade nada nuevo al arbol.
+tokio = { version = "1.54.2", default-features = false, features = ["sync"] }
+
 # Recolectores de metricas (tarea 2.3, PHASE0 §3).
 # - sysinfo: modelo de CPU, nucleos fisicos, version de Windows, hostname y RAM total;
-#   en las tareas 2.5-2.7, discos, red y procesos (la memoria no: su "swap" no es el
+#   en la tarea 2.5, discos (ni la memoria, ni la red, ni los procesos: ver `windows`; su "swap" no es el
 #   archivo de paginacion). Features `system` y `disk` (tarea 2.5: volumenes, capacidad,
 #   tipo y E/S por volumen; evita reescribir ~200 lineas de FFI con `unsafe`). Sin
 #   `multithread`, que arrastra rayon, ni network/gpu/component/user hasta que hagan

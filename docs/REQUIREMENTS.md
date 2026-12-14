@@ -47,7 +47,7 @@ El detalle de lo que incluye el MVP (v0.1) en cada vista está en PHASE0 §11 ([
 | RNF-07 | Manejo de errores | Ningún `panic` por datos del sistema (acceso denegado, unidades que desaparecen): campos parciales con indicador | Pruebas de integración de la Fase 2 |
 | RNF-08 | Calidad | `cargo test`, `clippy -D warnings`, `cargo deny` y las pruebas de Angular pasan en el CI | CI en cada PR |
 | RNF-09 | Mantenibilidad | Núcleo sin dependencia de Tauri; sin lógica de negocio en `src-tauri` | [ADR 0001](adr/0001-workspace-core-separado.md), revisión de código |
-| RNF-10 | Intervalo de muestreo | Mínimo 500 ms; por defecto 1 s | Validación en Settings (tarea 3.9) |
+| RNF-10 | Intervalo de muestreo | Mínimo 500 ms, máximo 5 s; por defecto 1 s ([ADR 0006](adr/0006-frecuencias-y-retencion.md)) | Validación en Settings (tarea 3.9) |
 
 ## Definición de las métricas
 

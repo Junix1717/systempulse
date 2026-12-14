@@ -15,11 +15,11 @@ _Última actualización: 2026-12-13 (tarea 1.9, versión inicial)._
 
 | Nivel | Resolución | Retención por defecto | Contenido | Filas/día aprox. |
 | --- | --- | --- | --- | --- |
-| Crudo | Intervalo de almacenamiento (por defecto 5 s; de 1 a 60 s) | 48 h | Valores instantáneos | 17.280 por tabla |
+| Crudo | Intervalo de almacenamiento (por defecto 5 s; de 1 a 60 s) | 48 h | Media de los snapshots de la ventana | 17.280 por tabla |
 | Minuto | 1 min | 30 días | avg / min / max por métrica | 1.440 |
 | Hora | 1 h | 365 días | avg / min / max / p95 | 24 |
 
-Los valores por defecto (intervalo y retenciones) dependen de la decisión **D6**, que se cierra en la tarea 2.8 y en la Fase 4.
+Los valores por defecto (intervalo y retenciones) los fija la decisión **D6** ([ADR 0006](adr/0006-frecuencias-y-retencion.md), aprobada el 2026-12-13). El nivel crudo guarda la **media** de los snapshots de cada ventana de almacenamiento, no un valor instantáneo, para no perder los picos cortos.
 
 ## Esquema (borrador)
 
