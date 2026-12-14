@@ -59,6 +59,9 @@ npm run build
 | `reads_the_interface_table`, `guids_are_formatted_like_windows`, `wide_strings_stop_at_the_first_nul` | `crates/systempulse-core/src/collect/iphlp.rs` | `GetIfTable2` real (incluye la loopback, GUID de 36 caracteres), formato del GUID y cadenas UTF-16 de tamaño fijo |
 | `only_physical_active_interfaces_are_listed`, `rates_come_from_the_previous_reading_of_the_same_guid`, `an_interface_that_goes_down_is_forgotten`, `interfaces_are_sorted_by_name` | `crates/systempulse-core/src/collect/network.rs` | Filtro con filas simuladas (Hyper-V, miniport WAN activo, filtro NDIS, loopback y Ethernet desconectada quedan fuera), tasas por GUID aunque se renombre la interfaz, interfaz que se desactiva y vuelve |
 | `listed_interfaces_are_consistent`, `sending_traffic_raises_the_transmitted_bytes` | `crates/systempulse-core/tests/network.rs` (integración) | Datos **reales**: interfaces con GUID y sin loopback; enviar 2,8 MB por UDP a `192.0.2.1` (RFC 5737, reservada: no llega a ningún servicio) sube el total enviado. Si no hay interfaz física o ruta por defecto (algunas VM de CI), no mide nada |
+| `reserved_times_match_get_process_times`, `reserved_private_working_set_matches_get_process_memory_info`, `lists_well_known_processes`, `a_tiny_buffer_grows_until_it_fits`, `own_process_detail_is_readable`, `missing_process_gives_no_detail_and_no_panic`, `logical_processors_is_positive` | `crates/systempulse-core/src/collect/ntproc.rs` | Datos **reales**: los campos de `Reserved1` (hora de creación, tiempo de CPU, conjunto de trabajo privado) coinciden con `GetProcessTimes` y `GetProcessMemoryInfo` para el propio proceso; `System` (PID 4) aparece; el búfer crece si no basta; ruta y usuario del propio proceso; un PID inexistente no da detalle ni pánico |
+| `cpu_is_normalized_by_logical_processors`, `first_sample_of_a_process_has_no_cpu`, `a_reused_pid_does_not_inherit_the_old_cpu_time`, `the_idle_process_is_not_listed`, `a_parent_must_be_alive_and_older_than_the_child`, `filetimes_convert_to_unix_milliseconds` | `crates/systempulse-core/src/collect/process.rs` | Lógica con filas simuladas: normalización (un núcleo de 12 = 8,3 %, tope de 100), `null` en la primera muestra, PID reutilizado, PID 0 fuera, padre vivo y más antiguo, conversión de `FILETIME` |
+| `processes_add_up_to_the_total_cpu`, `a_busy_thread_shows_up_in_its_own_process`, `services_of_other_users_have_cpu_and_memory`, `detail_of_own_process_is_complete`, `protected_processes_give_partial_detail_without_panicking` | `crates/systempulse-core/tests/process.rs` (integración) | Datos **reales**: la suma del CPU de los procesos está a ±10 puntos del total de PDH en la misma ventana, con un hilo ocupado (criterio de aceptación de la 2.7); ese hilo aparece en el propio proceso; los `svchost.exe` tienen CPU y memoria sin elevación; detalle completo del propio proceso y parcial, sin pánico, de `System` |
 
 **Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
 
@@ -140,6 +143,8 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 | `scripts/disk-compare.ps1` | Comparación **automática** de los discos con PDH y WMI durante una escritura de 1 GB en `%TEMP%` (que borra al terminar); sale con código 1 si algo supera su tolerancia |
 | `cargo run -p systempulse-core --example network_probe -- 10` | Lo que mide el recolector de red (en Kbps, como el Administrador de tareas); con `--raw`, una línea `clave=valor` por interfaz |
 | `scripts/network-compare.ps1` | Comparación **automática** de la red con `Get-NetAdapter`, `Get-NetAdapterStatistics` y PDH, con tráfico de prueba (pings grandes al router, sin salir de la red local); sale con código 1 si algo supera su tolerancia |
+| `cargo run -p systempulse-core --example process_probe -- 5` | Los 8 procesos con más CPU y la suma de todos frente al total de PDH; con `--raw`, líneas `clave=valor`; con `--detail`, cuántos detalles llegan incompletos |
+| `scripts/process-compare.ps1` | Comparación **automática** de los procesos con `Get-Process` y PDH `Process V2`, con un hilo de carga en un proceso aparte; sale con código 1 si algo supera su tolerancia |
 
 ### Procedimiento (CPU)
 
@@ -266,6 +271,28 @@ Resultado del 2026-12-13 (Wi-Fi Realtek RTL8852BE, Windows 11 Home 26300):
 - **El router limita el ICMP** (~0,4 MB/s por sentido): con pings en serie, la primera versión del script solo movió 0,9 MB en 13 s y el ruido de fondo distorsionaba la comparación. Ahora usa 8 procesos durante 40 s y calcula lo esperado a partir de las respuestas reales.
 - La comparación con PDH usa solo las muestras del probe cuyo intervalo cae dentro de la ventana de PDH.
 - Los pings en curso al terminar se detienen por PID; los archivos temporales se borran.
+### Procesos (tarea 2.7): comparación automática
+
+Sin intervención manual. La carga es un PowerShell que ocupa un hilo ~25 s (se detiene por PID).
+
+```powershell
+cargo build -p systempulse-core --example process_probe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\process-compare.ps1
+```
+
+Resultado del 2026-12-13 (i7-1255U, 12 procesadores lógicos, Windows 11 Home 26300), dos ejecuciones:
+
+| Comprobación | Tolerancia | Resultado |
+| --- | --- | --- |
+| Número de procesos frente a `Get-Process` | ±10 | 313/311 y 300/298 ✅ |
+| Suma del CPU de los procesos frente al total (criterio de aceptación) | 10 puntos | Máx. 8,2 y 5,6; media 5,3 y 1,5 ✅ |
+| CPU del proceso con carga frente a PDH `Process V2` ÷ 12 | 1,5 puntos | 8,46/8,29 % y 8,34/8,34 % ✅ |
+| Conjunto de trabajo privado de los 15 mayores frente a PDH | 5 % o 4 MB | Peor diferencia 0,3 MB ✅ |
+| Detalle de todos los procesos | Sin errores | ~300 en 1,7 s; 166 incompletos (servicios y protegidos) ✅ |
+
+- **La memoria de los navegadores cambia en segundos.** La primera versión del script leía PDH varios segundos después del probe y daba diferencias de hasta 240 MB, y alguna muestra de PDH no válida (valor 0). Leídas una tras otra coinciden: ahora hace 3 rondas (probe y enseguida PDH), toma la menor diferencia de cada proceso y descarta las muestras con `Status` distinto de 0.
+- La suma queda por debajo del total: el tiempo de interrupciones y DPC no es de ningún proceso, y el de los que terminan dentro del intervalo se pierde.
+- La comparación de fuentes que llevó a `NtQuerySystemInformation` (sysinfo dejaba 173 de 310 procesos a 0) está en [REQUIREMENTS](REQUIREMENTS.md#procesos-rf-06).
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.

@@ -172,16 +172,32 @@ Definiciones **confirmadas en la tarea 2.6** (`systempulse_core::collect::Networ
 
 ### Procesos (RF-06)
 
-| Métrica | Definición propuesta | Fuente propuesta | Referencia para comparar |
+Definiciones **confirmadas en la tarea 2.7** (`systempulse_core::collect::ProcessCollector` y `process_detail`). Validadas en el equipo de desarrollo (i7-1255U, 12 procesadores lógicos, Windows 11 Home 26300); no se generalizan a otros equipos.
+
+| Métrica | Definición | Fuente | Referencia para comparar |
 | --- | --- | --- | --- |
-| Nombre y PID | Identificación del proceso | `sysinfo` `Processes` | Administrador de tareas → Detalles |
-| CPU (%) | Uso del proceso **dividido entre el número de procesadores lógicos**, para que el total sume como máximo 100 %. `sysinfo` lo da por núcleo (puede llegar a 1.200 % con 12 hilos) | `sysinfo`, normalizado | Columna «CPU» |
-| Memoria (bytes) | Pendiente de decidir en la tarea 2.7 entre *working set* y memoria privada | `sysinfo` | Columna «Memoria» (conjunto de trabajo privado) |
-| Detalle | Ruta, usuario, hora de inicio y proceso padre, **solo bajo demanda** | `sysinfo` | Propiedades del proceso |
+| Nombre y PID | Nombre del ejecutable (`chrome.exe`). No se lista el *System Idle Process* (PID 0): su «CPU» es el tiempo libre | `NtQuerySystemInformation(SystemProcessInformation)` | Administrador de tareas → Detalles; `Get-Process` |
+| CPU (%) | Tiempo de CPU (usuario + núcleo) en el último intervalo **dividido entre los procesadores lógicos activos** (`GetActiveProcessorCount`), de 0 a 100: un hilo ocupado son 8,3 % con 12. `null` en la primera muestra de un proceso. La lectura anterior se guarda por (PID, hora de creación): un PID reutilizado no hereda el tiempo del proceso anterior | Ídem → `rate_per_sec` | Columna «CPU»; PDH `Process V2\% Processor Time` ÷ procesadores lógicos |
+| Memoria (bytes) | **Conjunto de trabajo privado**: memoria física que solo usa ese proceso, sin las DLL compartidas. Es la columna «Memoria» del Administrador de tareas | Ídem | PDH `Process V2\Working Set - Private` |
+| Detalle | Ruta, usuario (sin dominio), hora de inicio y proceso padre, **solo bajo demanda** (`process_detail(pid)`). El padre solo se muestra si sigue vivo y es más antiguo que el hijo (si no, su PID puede ser ya de otro proceso) | Hora y padre: la misma tabla. Ruta y usuario: `OpenProcess` con `PROCESS_QUERY_LIMITED_INFORMATION` → `QueryFullProcessImageNameW` y el token (`LookupAccountSidW`) | Propiedades del proceso |
 
-Los procesos protegidos o de SYSTEM niegan parte de la información a un usuario estándar (R5): se muestran los campos disponibles con un indicador, sin `panic` y sin pedir elevación.
+**Por qué no `sysinfo`:** abre cada proceso para leer su CPU y su memoria. Sin elevación, en el equipo de desarrollo fallaba con 173 de 310 procesos (servicios de SYSTEM y de otras cuentas), que quedaban con CPU 0 y memoria 0: la suma del CPU de los procesos daba 1–10 % con el total en 8–34 %. Además mide el *working set* completo, no el privado. `NtQuerySystemInformation` lee todos los procesos en una llamada (~3 ms frente a 10–30 ms), sin abrir ninguno; es lo que usan el Administrador de tareas y Process Explorer.
 
-Criterio de coherencia (tarea 2.7): la suma del CPU de todos los procesos ≈ CPU total (±10 %).
+**Riesgo asumido:** `winternl.h` documenta la estructura, pero la hora de creación, los tiempos de CPU y el conjunto de trabajo privado están en su bloque `Reserved1`, cuya disposición no ha cambiado desde Windows Vista. Las pruebas de `collect/ntproc.rs` la comprueban en cada ejecución contra APIs documentadas para el propio proceso (`GetProcessTimes`: hora de creación idéntica y tiempo de CPU entre dos lecturas; `GetProcessMemoryInfo`: conjunto de trabajo privado). Si Windows la cambiara, fallarían.
+
+**Acceso denegado (R5):** la lista no abre ningún proceso, así que todos tienen CPU y memoria. El detalle sí: sin elevación, Windows niega la ruta y el usuario de los servicios de otras cuentas y de los procesos protegidos (aquí, 166 de ~300). Esos campos llegan como `null` y `partial = true`, sin `panic` y sin pedir elevación. La hora de inicio y el padre siempre están.
+
+**Validación automática** (`scripts/process-compare.ps1` y las pruebas; detalle en [TESTING.md](TESTING.md)):
+
+| Comprobación | Resultado |
+| --- | --- |
+| Suma del CPU de los procesos frente al CPU total (criterio de aceptación: ±10 puntos) | Diferencia media 0,5–5,3 puntos, máxima 8,2 ✅ |
+| CPU de un proceso con un hilo ocupado frente a PDH `Process V2` | 8,34–8,46 % frente a 8,29–8,34 % (un hilo = 8,33 %) ✅ |
+| Conjunto de trabajo privado de los 15 procesos con más memoria frente a PDH | Diferencia máxima 0,3 MB ✅ |
+| Número de procesos frente a `Get-Process` | 2–3 de diferencia (los que nacen y mueren entre lecturas) ✅ |
+| Detalle de todos los procesos | Sin errores; 166 incompletos (servicios y protegidos) |
+
+La suma queda siempre algo por debajo del total: el tiempo de las interrupciones y DPC (la fila «Interrupciones del sistema» del Administrador de tareas) no es de ningún proceso, y el de los procesos que terminan dentro del intervalo se pierde.
 
 ## Trazabilidad
 
