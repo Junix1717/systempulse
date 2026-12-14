@@ -152,6 +152,8 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 | `scripts/process-compare.ps1` | Comparación **automática** de los procesos con `Get-Process` y PDH `Process V2`, con un hilo de carga en un proceso aparte; sale con código 1 si algo supera su tolerancia |
 | `cargo run --release -p systempulse-core --example sampler_probe -- 600` | Sampler real a 1 Hz durante N segundos: contadores cada minuto y veredicto del criterio de la 2.8 (código 1 si el retraso supera 50 ms o salta plazos) |
 | `cargo bench -p systempulse-core --bench cycle` | Benchmark (criterion) de un ciclo con y sin procesos y de cada recolector (tarea 2.10). Ver «Benchmark de un ciclo» |
+| `cargo run --release -p systempulse-core --example disk_watch -- 900` | Vigila la lista de volúmenes con el sampler real y avisa cuando uno aparece o desaparece; termina al ver el ciclo completo (código 1 si no lo ve o hay fallos). Prueba del pendrive USB |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\locale-check.ps1` | Prueba de PDH con Windows en otro idioma (R9): idioma activo, nombres localizados, `cargo test` del núcleo, `cpu_probe` y `sampler_probe` |
 
 ### Procedimiento (CPU)
 
@@ -254,7 +256,7 @@ Resultado del 2026-12-13 (SSD NVMe de 512 GB, volumen C:, Windows 11 Home 26300)
 - La comparación usa el **total de toda la ventana** y no segundo a segundo: una escritura de 1 GB cae en uno o dos segundos, y un desfase de 1 s entre las dos fuentes la perdía (la primera versión del script daba 756 frente a 1024 MB por eso).
 - La capacidad se compara con una lectura nueva tomada después de borrar el archivo; si no, el libre difería en el GB borrado.
 - Trampa de PowerShell que se repitió: una variable `$probe` pisaba el parámetro `[string]$Probe` (no distingue mayúsculas) y convertía el proceso en texto.
-- **Fallo intermitente de `cpu_collector_reads_real_metrics` (2026-12-13, durante la 2.5):** una vez, con la CPU en reposo, un núcleo salió como `None` en una muestra (PDH marcó su valor como no válido de forma transitoria; el recolector lo da como `null`, según la convención). No se reprodujo en 65 ejecuciones más. La prueba exigía un valor en cada núcleo en **una** muestra; ahora exige un valor válido de cada núcleo en al menos una de **tres** muestras seguidas, y el mensaje de fallo muestra todas. Al medir la frecuencia de fallos: contar por **código de salida** del binario de pruebas, no buscando el texto «FAILED» (eso dio un falso 15 de 15). Los binarios de las pruebas de integración están en `target\debug\build\systempulse-core\<hash>\out\`.
+- **Fallo intermitente de `cpu_collector_reads_real_metrics` (2026-12-13, durante la 2.5):** una vez, con la CPU en reposo, un núcleo salió como `None` en una muestra (PDH marcó su valor como no válido de forma transitoria; el recolector lo da como `null`, según la convención). No se reprodujo en 65 ejecuciones más. La prueba exigía un valor en cada núcleo en **una** muestra; ahora exige un valor válido de cada núcleo en al menos una de **tres** muestras seguidas, y el mensaje de fallo muestra todas. Al medir la frecuencia de fallos: contar por **código de salida** del binario de pruebas, no buscando el texto «FAILED» (eso dio un falso 15 de 15). Los binarios de las pruebas de integración están en `target\debug\build\systempulse-core\<hash>\out\`. Explicado el 2026-12-14: ver «Hallazgo: uso de CPU no válido con batería».
 ### Red (tarea 2.6): comparación automática
 
 Sin intervención manual y sin descargar nada: el tráfico de prueba son pings de 65 000 bytes al router de la ruta por defecto, en 8 procesos a la vez. No sale de la red local.
@@ -345,6 +347,48 @@ Resultados del 2026-12-14 (i7-1255U, Windows 11 Home 26300, **con batería** al 
 - **Criterion repite el ciclo sin pausa**, con cachés calientes y la CPU a frecuencia alta. A 1 Hz cada ciclo arranca en frío y cuesta más: la medición del ADR 0006, una muestra por segundo, dio ~2,7 ms sin procesos y ~7,7 ms con procesos. Ambas cifras cumplen el criterio con margen, así que no hace falta ajustarlo.
 - **Los procesos son ~75 % del ciclo,** y la red es lo más caro del resto (`GetIfTable2` devuelve todas las interfaces, también las virtuales que luego se filtran). Por eso los procesos solo se recolectan con suscriptores (tarea 2.9).
 - **Para comparar en el futuro,** usar las mismas condiciones. Criterion guarda la última ejecución en `target/criterion` e informa del cambio respecto a ella.
+### Pruebas manuales del cierre de la Fase 2
+
+#### Pendrive USB (tarea 2.5)
+
+```powershell
+cargo run --release -p systempulse-core --example disk_watch -- 900
+```
+
+Con el ejemplo en marcha, conectar el pendrive, esperar a que aparezca en el Explorador y quitarlo con «Expulsar». No escribe en ningún volumen.
+
+Resultado del 2026-12-14 (pendrive de 62,9 GB, FAT32, etiqueta «LINUX MINT»):
+
+| Segundo | Evento |
+| --- | --- |
+| 13 | Aparece `D:\`, extraíble, FAT32, 59,8 GB libres de 62,9 GB. Coincide con `Get-Volume` (62.897.750.016 bytes) |
+| 14 | Ya hay tasas de E/S del volumen nuevo (empieza sin ellas, como se espera) |
+| 50 | Desaparece `D:\` |
+
+El sampler hizo 53 ciclos sin fallos ni plazos saltados; el más lento, 69 ms, mientras Windows montaba o desmontaba el volumen. ✅
+
+Un primer intento no vio ningún volumen: el pendrive no llegó a conectarse en los 120 s de margen (Windows no registró ninguna llegada de disco USB). Por eso el ejemplo admite ahora un margen largo y termina solo al ver el ciclo completo.
+
+#### Hallazgo: uso de CPU no válido con batería
+
+Al pasar los checks antes del cambio de idioma, `tests/cpu.rs` falló 5 de 30 veces, siempre porque PDH no devolvía el uso total. Las pruebas no habían fallado nunca, ni en local ni en el CI. Un diagnóstico temporal, con tres consultas en paralelo y una lectura cada 300 ms durante 30 s, dio:
+
+| Condición | `Processor Information(_Total)\% Processor Time` | `Processor(_Total)\% Processor Time` | `% Processor Utility` | `GetSystemTimes` |
+| --- | --- | --- | --- | --- |
+| Con batería, plan Equilibrado | 6 de 100 no válidas | 8 de 100, en los mismos instantes | 0 de 100 | Sin anomalías |
+| Enchufado, plan Equilibrado | 0 de 100 | 0 de 100 | 0 de 100 | Sin anomalías |
+
+- El código es `PDH_CALC_NEGATIVE_DENOMINATOR` (0x800007D6): la base de tiempo del contador retrocede entre dos lecturas, en todas las consultas a la vez. Es un comportamiento de Windows con batería, no de una consulta concreta.
+- Además, un núcleo concreto (la CPU 3) pasó 3 s sin valor válido mientras los demás sí lo tenían.
+- El recolector ya lo trataba bien (`None`, sin `Err`). Lo que estaba mal eran las pruebas, que exigían un valor en cada muestra. Ahora toleran huecos aislados, pero fallan si más del 25 % de las muestras no traen uso o si menos de la mitad de los núcleos tienen valor. Con batería, el cambio pasó de 5 fallos de 30 a 1 (un núcleo sin valor en las 6 muestras, que es lo que motivó la segunda relajación); enchufado, 0 de 20. **La versión final aún no se ha repetido con batería.**
+
+#### PDH con Windows en es-MX (R9)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\locale-check.ps1
+```
+
+Pendiente. Se ejecuta con el idioma de visualización de Windows en Español (México), después de cerrar sesión y volver a entrar. Antes de cambiarlo, con Windows en inglés, el script terminó OK: la ruta en inglés de `Get-Counter` funciona y la española no, las pruebas pasan, `cpu_probe` da 10 muestras completas y el sampler no tiene fallos.
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.

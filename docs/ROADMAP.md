@@ -57,7 +57,7 @@ Notas de la fase:
 | 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | ✅ [PR #13](https://github.com/Junix1717/systempulse/pull/13), `610cf28` |
 | 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | ✅ PR #14 (`e7db6da`): 10 min a 1 Hz sin deriva ([TESTING](TESTING.md)) |
 | 2.9 | Suscripciones por tema | ✅ PR #15 (`7d3e061`): sin suscriptores, `process_samples` no crece |
-| 2.10 | Benchmark de un ciclo completo | 🔄 rama `perf/cycle-benchmark`: 1,24 ms sin procesos y 4,82 ms con procesos ([TESTING](TESTING.md)); pendiente de PR |
+| 2.10 | Benchmark de un ciclo completo | ✅ [PR #16](https://github.com/Junix1717/systempulse/pull/16), `42b2f76`: 1,24 ms sin procesos y 4,82 ms con procesos ([TESTING](TESTING.md)) |
 
 ## Fase 3 — Interfaz y tiempo real
 
