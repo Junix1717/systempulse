@@ -83,6 +83,11 @@ thiserror = "2.0.21"
 # sin runtime ni macros (el sampler es un `std::thread`; Tauri aporta el runtime).
 # Ya la compilaba Tauri (1.54.2): no anade nada nuevo al arbol.
 tokio = { version = "1.54.2", default-features = false, features = ["sync"] }
+# Benchmarks (solo desarrollo, tarea 2.10): medición estadística con
+# calentamiento, muchas iteraciones e intervalos de confianza, y comparación
+# con la ejecución anterior. Sin features por defecto: `rayon` y `plotters` solo
+# sirven para informes HTML con gráficos, que no usamos, y añaden decenas de crates.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 # Recolectores de metricas (tarea 2.3, PHASE0 §3).
 # - sysinfo: modelo de CPU, nucleos fisicos, version de Windows, hostname y RAM total;

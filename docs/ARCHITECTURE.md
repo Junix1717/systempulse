@@ -105,7 +105,7 @@ systempulse/
 ├─ rustfmt.toml, deny.toml
 ├─ .cargo/config.toml     # variables de ts-rs (carpeta de salida, u64 como number)
 ├─ crates/systempulse-core/src/{lib.rs, paths.rs, error.rs, model/, collect/}
-├─ crates/systempulse-core/{tests/{cpu,memory,disk,network,process,sampler}.rs, examples/{cpu,memory,disk,network,process,sampler}_probe.rs}
+├─ crates/systempulse-core/{tests/{cpu,memory,disk,network,process,sampler}.rs, examples/{cpu,memory,disk,network,process,sampler}_probe.rs, benches/cycle.rs}
 ├─ src-tauri/
 │  ├─ Cargo.toml, build.rs, tauri.conf.json, capabilities/, icons/
 │  └─ src/{main.rs, lib.rs, logging.rs, commands/{mod.rs, system.rs}}
@@ -128,6 +128,7 @@ La estructura objetivo completa está en PHASE0 §6.
 | `systempulse-core` (ruta) | src-tauri | Núcleo propio |
 | `thiserror` 2 | systempulse-core | Errores tipados (`CollectError`) sin `Box<dyn Error>` (tarea 2.2). Ya estaba en el árbol |
 | `tokio` 1.54 (solo `sync`) | systempulse-core | `broadcast` para publicar cada `Arc<Snapshot>` a varios receptores (tarea 2.8). Sin runtime ni macros: el sampler es un `std::thread` y el runtime lo pone Tauri. Ya estaba en el árbol por Tauri |
+| `criterion` 0.8 (desarrollo, sin features por defecto) | systempulse-core | Benchmark del ciclo de muestreo (tarea 2.10): calentamiento, muchas iteraciones, intervalo de confianza y comparación con la ejecución anterior. Sin `rayon` ni `plotters` (informes HTML con gráficos): 22 crates, todos solo de desarrollo |
 | `sysinfo` 0.40 (`system`, `disk`) | systempulse-core | Modelo de CPU, núcleos, versión de Windows, hostname, RAM total (tarea 2.3); volúmenes, capacidad, tipo y E/S por volumen (feature `disk`, tarea 2.5). Ni la memoria (2.4), ni la red (2.6), ni los procesos (2.7) salen de sysinfo. Exige Rust 1.95 |
 | `windows` 0.62 (`Wdk_System_SystemInformation`, `Win32_NetworkManagement_IpHelper`, `_Ndis`, `Win32_Security`, `Win32_System_Performance`, `_Power`, `_ProcessStatus`, `_Threading`, `_WindowsProgramming`) | systempulse-core (solo Windows) | PDH y `CallNtPowerInformation` (tarea 2.3); `GetPerformanceInfo` y `EnumPageFilesW` (tarea 2.4); `GetIfTable2` (tarea 2.6); `NtQuerySystemInformation`, `QueryFullProcessImageNameW` y el token del proceso (tarea 2.7). Misma versión que ya usa sysinfo: solo se compilan módulos nuevos del mismo crate |
 | `serde` 1 (`derive`), `ts-rs` 12 | systempulse-core | Serialización a JSON para el IPC y generación de los tipos TS (tarea 2.1). `serde_json` solo en pruebas |
