@@ -1,0 +1,70 @@
+<div
+  #grid
+  class="table"
+  role="grid"
+  tabindex="0"
+  [attr.aria-label]="label()"
+  [attr.aria-rowcount]="sorted().length + 1"
+  [attr.aria-activedescendant]="activeId()"
+  [style.--sp-table-columns]="template()"
+  (click)="onClick($event)"
+  (keydown)="onKeydown($event)"
+>
+  <div class="table__head" role="rowgroup">
+    <div class="table__row" role="row" aria-rowindex="1">
+      @for (column of columns(); track column.key) {
+        <div
+          class="table__cell"
+          role="columnheader"
+          [class.table__cell--numeric]="column.numeric"
+          [attr.aria-sort]="ariaSort(column)"
+        >
+          <button
+            type="button"
+            class="table__sort"
+            [attr.data-sort]="column.key"
+            (click)="toggleSort(column)"
+          >
+            {{ column.label }}
+            <span class="table__arrow" aria-hidden="true">
+              @switch (ariaSort(column)) {
+                @case ('ascending') {
+                  ▲
+                }
+                @case ('descending') {
+                  ▼
+                }
+              }
+            </span>
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+  <cdk-virtual-scroll-viewport
+    class="table__body"
+    role="rowgroup"
+    tabindex="-1"
+    [itemSize]="rowHeight"
+  >
+    <div
+      *cdkVirtualFor="let row of sorted(); let index = index; trackBy: trackRow"
+      class="table__row"
+      role="row"
+      [id]="domId(index)"
+      [attr.data-index]="index"
+      [attr.aria-rowindex]="index + 2"
+      [attr.aria-selected]="index === selectedIndex()"
+      [style.height.px]="rowHeight"
+    >
+      @for (column of columns(); track column.key) {
+        <div class="table__cell" role="gridcell" [class.table__cell--numeric]="column.numeric">
+          {{ column.text(row) ?? noData }}
+        </div>
+      }
+    </div>
+  </cdk-virtual-scroll-viewport>
+  @if (sorted().length === 0) {
+    <p class="table__empty">{{ emptyText() }}</p>
+  }
+</div>

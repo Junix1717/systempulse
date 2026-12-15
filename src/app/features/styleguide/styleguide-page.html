@@ -48,24 +48,30 @@
   <section class="sp-stack" aria-labelledby="sg-resources">
     <h2 id="sg-resources" class="sp-subtitle">Valores por recurso</h2>
     <div class="sp-grid">
-      @for (swatch of resources; track swatch.token) {
-        <div class="sp-panel sp-stack metric">
-          <span class="sp-label">{{ swatch.label }}</span>
-          <span class="sp-value" [style.color]="'var(--sp-' + swatch.token + ')'">23,4 %</span>
-          <span class="sp-caption">Texto secundario con cifras 1 234 567</span>
-          <svg viewBox="0 0 200 30" class="metric__chart" aria-hidden="true">
-            @for (points of segments(); track $index) {
-              <polyline [attr.points]="points" [style.stroke]="'var(--sp-' + swatch.token + ')'" />
-            }
-          </svg>
-        </div>
+      @for (card of cards; track card.resource) {
+        <sp-metric-card
+          [title]="card.title"
+          [resource]="card.resource"
+          [value]="card.value"
+          [secondary]="card.secondary"
+          [series]="sample"
+          [points]="sample.length"
+          [max]="100"
+        />
       }
+      <sp-metric-card
+        title="Sin dato"
+        resource="cpu"
+        [value]="null"
+        secondary="El motivo está en el «—»"
+        [series]="[]"
+      />
       <div class="sp-panel sp-stack metric">
         <span class="sp-label">Respaldo y huecos</span>
         <span class="sp-value" [style.color]="'var(--sp-cpu)'">17,0 %</span>
         <span class="sp-caption">Línea punteada: dato del respaldo. Hueco: sin dato.</span>
         <svg viewBox="0 0 200 30" class="metric__chart" aria-hidden="true">
-          @for (points of segments(); track $index) {
+          @for (points of segments; track $index) {
             <polyline
               [attr.points]="points"
               class="metric__fallback"
@@ -74,6 +80,55 @@
           }
         </svg>
       </div>
+    </div>
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-gauge">
+    <h2 id="sg-gauge" class="sp-subtitle">Anillo de porcentaje</h2>
+    <div class="sp-panel sp-row gauges">
+      <sp-gauge label="CPU" resource="cpu" [value]="23.4" />
+      <sp-gauge label="Memoria" resource="memory" [value]="100" />
+      <sp-gauge label="Disco" resource="disk" [value]="0" />
+      <sp-gauge label="Sin dato" resource="network" [value]="null" />
+    </div>
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-cores">
+    <h2 id="sg-cores" class="sp-subtitle">Procesadores lógicos</h2>
+    <sp-core-grid [usage]="coreUsage" [count]="coreUsage.length" [baseMhz]="coreBase" />
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-formats">
+    <h2 id="sg-formats" class="sp-subtitle">Formatos</h2>
+    <div class="sp-panel">
+      <table class="sp-table">
+        <tbody>
+          <tr>
+            <th scope="row">bytes (binarias · decimales)</th>
+            <td>{{ 17179869184 | bytes }} · {{ 17179869184 | bytes: 'decimal' }}</td>
+          </tr>
+          <tr>
+            <th scope="row">rate</th>
+            <td>{{ 13002342 | rate }}</td>
+          </tr>
+          <tr>
+            <th scope="row">bits (desde bytes/s)</th>
+            <td>{{ 1000000 | bits }}</td>
+          </tr>
+          <tr>
+            <th scope="row">percent</th>
+            <td>{{ 23.44 | percent }}</td>
+          </tr>
+          <tr>
+            <th scope="row">frequency (desde MHz)</th>
+            <td>{{ 2611 | frequency }}</td>
+          </tr>
+          <tr>
+            <th scope="row">duration (días:hh:mm:ss)</th>
+            <td>{{ 183845000 | duration }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -121,49 +176,41 @@
       <span class="sp-badge">Próximamente</span>
       <span>
         Temperatura:
-        <span class="sp-unavailable" title="No disponible sin driver" aria-describedby="sg-temp"
-          >—</span
-        >
-        <span id="sg-temp" class="sp-visually-hidden">No disponible sin driver</span>
+        <sp-unavailable reason="No disponible sin driver" />
       </span>
     </div>
   </section>
 
-  <section class="sp-stack" aria-labelledby="sg-table">
-    <h2 id="sg-table" class="sp-subtitle">Tabla</h2>
+  <section class="sp-stack" aria-labelledby="sg-charts">
+    <h2 id="sg-charts" class="sp-subtitle">Gráficos</h2>
     <div class="sp-panel">
-      <table class="sp-table">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th class="sp-num">PID</th>
-            <th class="sp-num">CPU</th>
-            <th class="sp-num">Memoria</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>systempulse.exe</td>
-            <td class="sp-num">12 480</td>
-            <td class="sp-num">0,4 %</td>
-            <td class="sp-num">18,2 MB</td>
-          </tr>
-          <tr aria-selected="true">
-            <td>msedgewebview2.exe (seleccionado)</td>
-            <td class="sp-num">9 132</td>
-            <td class="sp-num">1,2 %</td>
-            <td class="sp-num">96,5 MB</td>
-          </tr>
-          <tr>
-            <td>System</td>
-            <td class="sp-num">4</td>
-            <td class="sp-num">0,1 %</td>
-            <td class="sp-num">
-              <span class="sp-unavailable" title="Windows niega el acceso sin elevación">—</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <sp-chart
+        label="Ejemplo de uso de CPU"
+        [times]="chartTimes"
+        [series]="cpuChart"
+        [scale]="percentScale"
+      />
+    </div>
+    <div class="sp-panel">
+      <sp-chart
+        label="Ejemplo de tráfico de red"
+        [times]="chartTimes"
+        [series]="networkChart"
+        [scale]="bitsScale"
+      />
+    </div>
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-table">
+    <h2 id="sg-table" class="sp-subtitle">Tabla virtualizada</h2>
+    <div class="sp-panel table-sample">
+      <sp-data-table
+        label="Ejemplo de procesos"
+        [rows]="rows"
+        [columns]="columns"
+        [rowId]="rowId"
+        [sort]="{ key: 'cpu', direction: 'desc' }"
+      />
     </div>
   </section>
 </main>

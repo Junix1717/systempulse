@@ -1,0 +1,97 @@
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+.table {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+// Reserva el mismo hueco que la barra de desplazamiento del cuerpo, para que
+// las columnas queden alineadas.
+.table__head {
+  flex: none;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.table__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.table__row {
+  display: grid;
+  grid-template-columns: var(--sp-table-columns);
+  align-items: center;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--sp-border);
+}
+
+.table__body .table__row {
+  cursor: default;
+
+  &:hover {
+    background: var(--sp-surface-hover);
+  }
+
+  &[aria-selected='true'] {
+    background: var(--sp-surface-selected);
+  }
+}
+
+.table__cell {
+  padding: 0 var(--sp-space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table__cell--numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+
+  // La flecha va a la izquierda: el título queda alineado con los valores.
+  .table__sort {
+    flex-direction: row-reverse;
+  }
+}
+
+.table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-space-1);
+  height: var(--sp-row-height);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--sp-muted);
+  font-size: var(--sp-text-sm);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--sp-text);
+  }
+
+  // La celda recorta el contorno de foco: se dibuja hacia dentro.
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+.table__arrow {
+  font-size: 0.625rem;
+}
+
+.table__empty {
+  position: absolute;
+  inset: calc(var(--sp-row-height) * 2) 0 auto;
+  text-align: center;
+  color: var(--sp-muted);
+}

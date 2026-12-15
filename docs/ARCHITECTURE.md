@@ -78,7 +78,9 @@ Hexagonal ligera en tres capas:
 | Shell: barra lateral con las 11 secciones (`sections.ts`), plegable (botón y `matchMedia` < 1100 px), atajos `Ctrl+1…7` y `<router-outlet>` del contenido | `app/layout/` | ✅ Tarea 3.2 |
 | Rutas hijas del shell, cada una con carga diferida: `overview` (sonda provisional hasta la 3.5), `cpu`, `memory`, `storage`, `network`, `processes`, `settings` (provisionales con `PendingView`) y las 4 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
 | Iconos (`<sp-icon>`, trazados de Fluent UI System Icons, MIT) y `PendingView` | `app/shared/icons/`, `app/shared/components/` | ✅ Tarea 3.2 |
-| Vistas con datos, componentes compartidos de la 3.4 | `features/`, `shared/` | ⏳ Fase 3 |
+| Formatos de métricas (funciones puras y pipes) y componentes SVG: `sp-metric-card`, `sp-sparkline`, `sp-gauge`, `sp-core-grid`, `sp-unavailable`. Reciben valores por `input`; ninguno conoce los stores | `app/shared/pipes/`, `app/shared/components/` | ✅ Tarea 3.4 |
+| `sp-chart` (una instancia de ECharts por gráfico, actualizada con `setOption` y liberada al destruirlo; ECharts solo se importa en `echarts.ts`) y `sp-data-table` (scroll virtual de la CDK) | `app/shared/components/` | ✅ Tarea 3.4 |
+| Vistas con datos | `features/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend
 

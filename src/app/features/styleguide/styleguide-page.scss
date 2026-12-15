@@ -47,6 +47,16 @@
   stroke-dasharray: 3 3;
 }
 
+.table-sample {
+  height: 20rem;
+  padding: 0;
+}
+
+.gauges {
+  flex-wrap: wrap;
+  gap: var(--sp-space-5);
+}
+
 .spacing {
   flex-wrap: wrap;
   align-items: flex-end;

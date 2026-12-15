@@ -20,8 +20,8 @@ _Actualizado: 2026-12-15._
 | 3.11 Puente Tauri (sampler, streams, comandos IPC) | ✅ | PR #20 (`5c2722b`) |
 | 3.1 Sistema de diseño | ✅ | PR #21 (`d75f093`) |
 | 3.2 Shell | ✅ | PR #22 (`63e3590`) |
-| 3.3 `TelemetryService` + stores | ✅ | rama `feat/telemetry-service` (PR pendiente) |
-| 3.4 Componentes compartidos | ⏳ | |
+| 3.3 `TelemetryService` + stores | ✅ | PR #23 (`569db8a`) |
+| 3.4 Componentes compartidos | ✅ | rama `feat/shared-components` (PR pendiente) |
 | 3.5 Overview + consumo exigido | ⏳ | |
 | 3.6 Vistas CPU, Memoria, Almacenamiento y Red | ⏳ | |
 | 3.7 Vista Procesos | ⏳ | |
@@ -184,6 +184,9 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - Las 11 secciones del brief en la navegación (`src/app/layout/sections.ts`, tarea 3.2). Las que no están en el MVP (GPU, Diagnóstico, Alertas) y el Historial (Fase 4) se ven atenuadas con «Próximamente» y abren una página común que dice cuándo llegan (acordado en la 3.2). Atajos `Ctrl+1…7` para las 7 del MVP. La barra lateral se pliega a iconos con su botón y sola por debajo de 1100 px.
 - **Iconos:** Fluent UI System Icons (Microsoft, MIT), variante *Regular 20*: solo el trazado `d` copiado en `src/app/shared/icons/icons.ts` y mostrado con `<sp-icon>`; licencia en `THIRD-PARTY-NOTICES.md`. Sin paquete npm ni fuentes de iconos. Para añadir uno, copiar su `d` del repositorio de Microsoft.
 - **Telemetría en el frontend (3.3):** `TelemetryService` (`core/tauri/`) solo hace IPC; el estado vive en `core/stores/`. `TelemetryStore` tiene **la única suscripción del sistema**, que abre el shell: se suscribe *antes* de pedir `get_recent` y quita los duplicados por `tsMs`; en vivo no descarta por fecha, porque el reloj de pared puede retroceder. `ProcessStore` no es global: va en `providers` de la vista Procesos y abre y cierra su stream con ella. Las series (`core/series/`, 300 muestras, huecos como `null`) no son signals: quien las dibuje debe leer `revision`.
+
+- **Componentes compartidos (3.4):** en `shared/components/` (`sp-metric-card`, `sp-sparkline`, `sp-gauge`, `sp-core-grid`, `sp-unavailable`) y formatos en `shared/pipes/`. Toda métrica en pantalla pasa por `format.ts`: las funciones devuelven `null` sin dato y los pipes, «—». `formatBits` recibe **bytes/s** y `formatFrequency`, MHz (las unidades del backend). `sp-core-grid` recibe el número de procesadores aparte, porque `perCorePct` puede llegar vacío, y solo rotula P/E si hay bases distintas.
+- **Gráficos y tabla (3.4):** `echarts` solo se importa en `shared/components/echarts.ts` (token `CHART_INIT`, que las pruebas sustituyen porque jsdom no tiene canvas) y `sp-chart` recibe arrays ya leídos de las series. Su eje Y sale de un `ChartScale` (`PERCENT_SCALE`, `rateScale()`, `BITS_SCALE`; los dos últimos reciben **bytes/s**), que redondea en la unidad mostrada. No usar un `formatter` de tooltip con HTML propio: los nombres de redes y volúmenes los pone el usuario. `sp-data-table` selecciona por `rowId`, no por posición; su alto de fila (`ROW_HEIGHT`, 32 px) debe coincidir con `--sp-row-height`.
 
 ### Dependencias
 

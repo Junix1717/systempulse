@@ -1,10 +1,14 @@
 // Verifica en la ventana real la página de muestra del sistema de diseño
-// (tarea 3.1). Solo con `npm run tauri dev`: la página no existe en producción.
+// (tareas 3.1 y 3.4). La página no existe en producción: usar `npm run tauri dev`
+// o, para probarla con la CSP, un build embebido con la configuración de
+// desarrollo de Angular (ver docs/TESTING.md).
 //
 // - Abre /dev/styleguide y cambia el tema con sus botones (claro, oscuro, sistema).
 // - Comprueba que `data-theme` y los tokens (`--sp-bg`, `--sp-text`) cambian, y
 //   que la barra de título nativa sigue el tema (consulta el tema de la ventana).
 // - Comprueba que la página no pidió nada fuera de la app (fuentes, iconos...).
+// - Comprueba que ECharts dibuja en su canvas y que la tabla de 500 filas solo
+//   crea las visibles, también después de desplazarse hasta el final.
 // - Con --screenshots <carpeta>, guarda una captura PNG de cada tema.
 //
 // Uso: node scripts/verify-styleguide.mjs <puerto> [--screenshots <carpeta>]
@@ -60,6 +64,22 @@ for (const mode of ['light', 'dark', 'system']) {
   }
 }
 
+// El canvas tiene píxeles pintados en cada gráfico.
+const charts = await cdp.evaluate(`[...document.querySelectorAll('sp-chart canvas')].map((c) =>
+  c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0))`);
+
+const tableRows = () =>
+  cdp.evaluate(`(() => {
+    const rows = [...document.querySelectorAll('sp-data-table [data-index]')];
+    return { rendered: rows.length, last: Number(rows.at(-1)?.dataset.index ?? -1) };
+  })()`);
+const table = { start: await tableRows() };
+await cdp.evaluate(
+  `document.querySelector('sp-data-table cdk-virtual-scroll-viewport').scrollTop = 1e6`,
+);
+await sleep(400);
+table.end = await tableRows();
+
 // Todo lo que cargó la página debe venir de la propia app.
 const external = await cdp.evaluate(`performance.getEntriesByType('resource')
   .map((e) => e.name)
@@ -70,6 +90,12 @@ const checks = {
   darkApplied: results.dark.dataTheme === 'dark' && results.dark.windowTheme === 'dark',
   tokensChange: results.light.bg !== results.dark.bg && results.light.text !== results.dark.text,
   systemFollowsWindows: results.system.dataTheme === results.system.windowTheme,
+  chartsPainted: charts.length > 0 && charts.every(Boolean),
+  tableVirtualized:
+    table.start.rendered > 0 &&
+    table.start.rendered < 60 &&
+    table.end.rendered < 60 &&
+    table.end.last === 499,
   noExternalRequests: external.length === 0,
   noConsoleErrors: cdp.consoleErrors.length === 0,
 };
@@ -78,7 +104,11 @@ const ok = Object.values(checks).every(Boolean);
 // Deja la ventana como estaba: en la página principal.
 await cdp.evaluate(`location.assign('${origin}/')`);
 console.log(
-  JSON.stringify({ results, external, consoleErrors: cdp.consoleErrors, checks, ok }, null, 2),
+  JSON.stringify(
+    { results, charts, table, external, consoleErrors: cdp.consoleErrors, checks, ok },
+    null,
+    2,
+  ),
 );
 cdp.close();
 process.exit(ok ? 0 : 1);
