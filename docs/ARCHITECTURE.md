@@ -58,6 +58,7 @@ Hexagonal ligera en tres capas:
 | Arranque (`run()`), registro de comandos y estado | `src/lib.rs` | ✅ |
 | `Telemetry` (estado): `Sampler` + `StreamHub` en un `Mutex<Option<…>>` y los datos fijos leídos al arrancar; `ChannelSink` (`SnapshotSink` sobre `Channel<Snapshot>`) | `src/telemetry.rs` | ✅ Tarea 3.11. Arranca en `Builder::manage`; apagado ordenado en `RunEvent::Exit` (antes de vaciar el log) |
 | Comandos `get_static_info`, `get_recent`, `subscribe(topics, onSnapshot) -> id`, `unsubscribe(id)`, `get_process_detail(pid)` | `src/commands/telemetry.rs` | ✅ Tarea 3.11. Sustituyen a `ping` y al heartbeat de la 1.7 |
+| `set_window_theme(theme)`: tema de la barra de título nativa (`light`, `dark` o `system`) sin ampliar las capabilities | `src/commands/window.rs` | ✅ Tarea 3.1 |
 | Cierre de los streams al recargar o navegar (`on_page_load`, `PageLoadEvent::Started`) | `src/lib.rs` | ✅ Tarea 3.11 |
 | Logs con `tracing`: archivo diario (14 días) escrito en un hilo aparte, consola en debug, filtro `SYSTEMPULSE_LOG`, hook de `panic`, vaciado en `RunEvent::Exit` | `src/logging.rs`, `src/lib.rs` | ✅ (tarea 1.8) |
 | Configuración: ventana 1280×800 (mínimo 960×600), CSP restrictiva, capabilities `core:default` | `tauri.conf.json`, `capabilities/default.json` | ✅ |
@@ -66,10 +67,13 @@ Hexagonal ligera en tres capas:
 
 | Elemento | Archivo | Estado |
 | --- | --- | --- |
-| Componente raíz (marcador provisional) | `app/app.ts`, `app.html` | ✅ Muestra el modelo de CPU, el uso de CPU del último snapshot y cuántos han llegado |
+| Componente raíz | `app/app.ts` | ✅ Crea `ThemeService` y muestra la ruta activa (el shell llega en la 3.2) |
+| Rutas: `''` → página de sonda (provisional, la sustituye Overview en la 3.5); `/dev/styleguide` solo en desarrollo (`canMatch: isDevMode`); ambas con carga diferida | `app/app.routes.ts`, `features/probe/`, `features/styleguide/` | ✅ Tarea 3.1 |
+| Sistema de diseño: tokens `--sp-*` (mixins `light-theme`/`dark-theme`; sin `data-theme`, sigue a `prefers-color-scheme` para no destellar), reset con foco visible y `prefers-reduced-motion`, tipografía (`tabular-nums`) y primitivas (`sp-panel`, `sp-button`, `sp-table`, `sp-unavailable`…) | `src/styles/` | ✅ Tarea 3.1 |
+| `ThemeService` (signals `mode` y `resolved`; pone `data-theme` en `<html>`) y `setWindowTheme` (barra nativa) | `app/core/theme/`, `app/core/tauri/window-theme.ts` | ✅ Tarea 3.1 |
 | `BackendProbe` (signals: `staticInfo`, `snapshot`, `received`, `streamId`, `error`) | `app/core/tauri/backend-probe.ts` | ✅ Temporal (3.11); lo sustituirá `TelemetryService` (tarea 3.3) |
 | Tipos generados con `ts-rs` (uno por archivo: `Snapshot.ts`, `CpuMetrics.ts`…) | `app/core/generated/` | ✅ Tarea 2.1. Los escribe `cargo test`; el CI falla si están desactualizados. Fuera de ESLint y Prettier |
-| Shell, sidebar, vistas, sistema de diseño | `layout/`, `features/`, `shared/` | ⏳ Fase 3 |
+| Shell, sidebar, vistas, componentes compartidos | `layout/`, `features/`, `shared/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend
 
@@ -93,6 +97,7 @@ Hay dos patrones, y los dos están probados en la ventana real:
   - Tauri la envía como cabecera HTTP y añade el hash de su propio script de inicialización.
   - Solo se aplica con el frontend embebido, no en `tauri dev`.
   - Verificada con `scripts/check-csp.mjs` (ver [TESTING.md](TESTING.md)).
+  - Angular trae activado el *critical CSS inlining*, que mete en `index.html` un `<style>` y un `<script>` en línea; Tauri les añade nonce y hash, y con un nonce en `style-src` el navegador **ignora `'unsafe-inline'`** y bloquea los estilos de los componentes. Por eso `angular.json` lo desactiva (`optimization.styles.inlineCritical: false`, tarea 3.1) y `scripts/check-csp.mjs` falla si `style-src` lleva nonce o hash.
 - **Sin privilegios:** la app corre como usuario estándar y no usa drivers de kernel (ADR 0002).
 - **`unsafe` prohibido por defecto** (`[workspace.lints]`). Solo se permite en `collect/pdh.rs`, `collect/power.rs`, `collect/psapi.rs`, `collect/iphlp.rs`, `collect/ntproc.rs` y `collect/systimes.rs` (y en el futuro, DXGI) con `#![allow(unsafe_code)]` y un comentario `// SAFETY:` en cada bloque.
 

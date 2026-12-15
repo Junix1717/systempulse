@@ -1,15 +1,15 @@
 <main class="placeholder">
-  <h1>SystemPulse</h1>
-  <p>Angular + Tauri 2 · Fase 3</p>
+  <h1 class="sp-title">SystemPulse</h1>
+  <p class="sp-label">Angular + Tauri 2 · Fase 3</p>
 
-  <section class="probe" aria-label="Comunicación con el backend">
+  <section class="probe sp-panel" aria-label="Comunicación con el backend">
     @if (probe.error(); as error) {
       <p class="probe__error" data-testid="probe-error">Backend no disponible: {{ error }}</p>
     } @else {
       <p data-testid="probe-cpu-model">
         {{ probe.staticInfo()?.cpuModel ?? 'Conectando con el backend…' }}
       </p>
-      <p>
+      <p class="sp-numeric">
         CPU:
         <output data-testid="probe-cpu">{{ cpuText() }}</output>
         · snapshots:
@@ -20,4 +20,3 @@
     }
   </section>
 </main>
-<router-outlet />

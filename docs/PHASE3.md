@@ -129,7 +129,7 @@ src/
 
 Reglas:
 
-- **Un único punto de contacto con Tauri:** `TelemetryService`. Ningún componente importa `@tauri-apps/api`; así, en las pruebas basta con sustituir un servicio.
+- **Un único punto de contacto con Tauri:** `TelemetryService`. Ningún componente importa `@tauri-apps/api`; así, en las pruebas basta con sustituir un servicio. (Precisado en la 3.1: la regla es la carpeta `core/tauri/`, donde también vive `setWindowTheme` para la barra nativa.)
 - **Stores con signals:**
   - `TelemetryStore` expone `latest: Signal<Snapshot | null>` y señales derivadas (`computed`) por vista, por ejemplo `cpuTotal` o `memoryUsedPct`.
   - Las series de 60 s / 5 min **no** son arrays dentro de signals, porque copiar 300 puntos por segundo y por serie es desperdicio. Viven en `SeriesBuffer`, un buffer circular preasignado, y una señal `revision` avisa a los gráficos de que hay datos nuevos.
@@ -201,7 +201,7 @@ TelemetryService ──► TelemetryStore.latest (signal) + SeriesBuffer + revis
 3. **Ritmo:** la UI recibe exactamente lo que produce el sampler (1 Hz por defecto). No hay temporizadores en el frontend.
 4. **Tamaño de los mensajes:** un snapshot sin procesos son unos pocos KB de JSON; con ~310 procesos, unos 40–50 KB por segundo y solo mientras la vista Procesos esté abierta. Si la medición de la 3.7 muestra que es un problema (riesgo R7), se pasaría a enviar diferencias; no se hace por adelantado.
 5. **Pausa (3.8):** con la ventana minimizada u oculta (`visibilitychange` en WebView2 y eventos de ventana de Tauri), el frontend cancela sus suscripciones y el backend deja de enviar. El sampler **sigue** muestreando, porque la Fase 4 persistirá datos sin la UI. Al volver, `get_recent()` rellena el hueco.
-6. **Recarga de la página:** el backend invalida las suscripciones antiguas con un contador de generación (lección de la 1.7).
+6. **Recarga de la página:** el backend cierra las suscripciones antiguas al empezar a cargar la página nueva (`on_page_load`, implementado en la 3.11; lección de la 1.7).
 7. **Cambio de intervalo (3.12):** `watch` → el sampler aplica el nuevo plazo en el siguiente ciclo; la UI no necesita reconectarse.
 
 ## 9. Decisiones de la fase

@@ -18,6 +18,7 @@
     "lint": "ng lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check:contrast": "node scripts/check-contrast.mjs",
     "tauri": "tauri"
   },
   "private": true,

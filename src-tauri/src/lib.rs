@@ -45,6 +45,7 @@ pub fn run() {
             commands::telemetry::subscribe,
             commands::telemetry::unsubscribe,
             commands::telemetry::get_process_detail,
+            commands::window::set_window_theme,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the SystemPulse application");

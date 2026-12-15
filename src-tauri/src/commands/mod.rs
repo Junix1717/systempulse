@@ -4,3 +4,4 @@
 //! `systempulse-core`; la lógica de negocio vive en el núcleo (ADR 0001).
 
 pub mod telemetry;
+pub mod window;

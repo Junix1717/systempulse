@@ -17,8 +17,8 @@ _Actualizado: 2026-12-14._
 | Fase 3 — Tarea (en orden de ejecución) | Estado | Dónde |
 | --- | --- | --- |
 | 3.10 Respaldo del uso de CPU con `GetSystemTimes` | ✅ | PR #19 (`6f088c0`) |
-| 3.11 Puente Tauri (sampler, streams, comandos IPC) | ✅ | rama `feat/tauri-bridge` (PR pendiente) |
-| 3.1 Sistema de diseño | ⏳ | |
+| 3.11 Puente Tauri (sampler, streams, comandos IPC) | ✅ | PR #20 (`5c2722b`) |
+| 3.1 Sistema de diseño | ✅ | rama `feat/design-system` (PR pendiente) |
 | 3.2 Shell | ⏳ | |
 | 3.3 `TelemetryService` + stores | ⏳ | |
 | 3.4 Componentes compartidos | ⏳ | |
@@ -142,7 +142,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 ### Seguridad del frontend
 
-- CSP restrictiva en `src-tauri/tauri.conf.json` (`script-src 'self'`, sin `unsafe-eval`; `style-src` admite `'unsafe-inline'` porque Angular inyecta los estilos de los componentes). No relajarla sin consultar.
+- CSP restrictiva en `src-tauri/tauri.conf.json` (`script-src 'self'`, sin `unsafe-eval`; `style-src` admite `'unsafe-inline'` porque Angular inyecta los estilos de los componentes). No relajarla sin consultar. Angular trae activado el *critical CSS inlining*, que mete en `index.html` un `<style>` y un `<script>` en línea; Tauri les añade nonce y hash, y con un nonce en `style-src` el navegador **ignora `'unsafe-inline'`** y bloquea los estilos de los componentes. Por eso `angular.json` lo desactiva (`optimization.styles.inlineCritical: false`, tarea 3.1) y `scripts/check-csp.mjs` falla si `style-src` lleva nonce o hash.
 - La CSP solo se aplica con el frontend embebido (`npm run tauri build`), no en `tauri dev`: se valida contra el build embebido. Ojo: el código evaluado por DevTools/CDP está exento de la CSP, así que no sirve para probarla; hay que inyectar un `<script>` en el documento.
 - Capabilities mínimas (`core:default`); cada permiso nuevo se justifica.
 
@@ -176,7 +176,8 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - Componente envoltorio propio para ECharts (no `ngx-echarts`); sparklines y gauge en SVG propio, sin ECharts (D7, ADR 0007).
 - Barra de título **nativa** en el MVP, con el tema sincronizado (D8). Interfaz en **español**, con los textos agrupados por vista; sin i18n en el MVP (D9). Unidades por defecto como el Administrador de tareas: memoria y disco en binarias rotuladas «GB», red en bits/s (D13).
 - `null` se muestra como «—» con el motivo; en los gráficos, `connectNulls: false` (un hueco nunca es un 0). Las series viven en buffers circulares, no en arrays dentro de signals (PHASE3 §4).
-- Ningún componente importa `@tauri-apps/api`: solo `TelemetryService`. En las pruebas, `mockIPC` de `@tauri-apps/api/mocks`.
+- Ningún componente importa `@tauri-apps/api`: solo la carpeta `src/app/core/tauri/` (`TelemetryService` desde la 3.3, `BackendProbe` mientras tanto y `setWindowTheme`, acordado en la 3.1). En las pruebas, `mockIPC` de `@tauri-apps/api/mocks`; `isTauri()` necesita además `globalThis.isTauri = true`.
+- **Sistema de diseño (3.1):** tokens `--sp-*` en `src/styles/_tokens.scss` (mixins `light-theme` y `dark-theme`); los componentes nunca escriben colores literales. `ThemeService` pone `data-theme` en `<html>` (sistema, claro u oscuro) y sincroniza la barra nativa con el comando propio `set_window_theme` (sin permisos nuevos). Contraste AA comprobado por `npm run check:contrast` (también en el CI): al cambiar un color, ejecutarlo. Página de muestra en `/dev/styleguide`, solo en desarrollo; los componentes de la 3.4 se añaden ahí.
 - `@angular/cdk` para virtual scroll y overlays; **sin Angular Material** (aspecto propio de app de escritorio).
 - Pausar las actualizaciones a la UI cuando la ventana está minimizada u oculta.
 - Al abrir una vista, precargar desde el ring buffer para que los gráficos no arranquen vacíos.
@@ -201,6 +202,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
   cargo deny check
   npm run lint
   npm run format:check
+  npm run check:contrast
   npm test
   npm run build
   ```
@@ -213,7 +215,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
 - `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
-- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs` y `scripts/check-csp.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
+- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs` y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
 
 ## Particularidades del entorno (Windows 11 + PowerShell 5.1)
 
