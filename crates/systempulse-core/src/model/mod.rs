@@ -27,7 +27,7 @@ mod process;
 mod snapshot;
 mod static_info;
 
-pub use cpu::CpuMetrics;
+pub use cpu::{CpuMetrics, CpuUsageSource};
 pub use disk::{DiskKind, DiskMetrics};
 pub use memory::MemoryMetrics;
 pub use network::NetworkMetrics;
@@ -50,6 +50,7 @@ mod tests {
             ts_ms: 1_765_650_000_000,
             cpu: CpuMetrics {
                 total_pct: Some(12.5),
+                total_source: Some(CpuUsageSource::SystemTimes),
                 per_core_pct: vec![Some(10.0), None],
                 nominal_freq_mhz: None,
                 effective_freq_mhz: None,
@@ -110,6 +111,15 @@ mod tests {
         assert_eq!(value["disks"][0]["readBps"], Value::Null);
         assert_eq!(value["disks"][0]["availableBytes"], Value::Null);
         assert_eq!(value["processes"], Value::Null);
+    }
+
+    #[test]
+    fn cpu_usage_source_serializes_as_camel_case_string() {
+        let sources = [CpuUsageSource::Pdh, CpuUsageSource::SystemTimes];
+        let json = serde_json::to_value(sources).expect("serializar");
+        assert_eq!(json, json!(["pdh", "systemTimes"]));
+        let value = serde_json::to_value(sample_snapshot()).expect("serializar");
+        assert_eq!(value["cpu"]["totalSource"], json!("systemTimes"));
     }
 
     #[test]

@@ -11,7 +11,7 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
 | 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas |
 | 2 — Motor de recopilación | MVP | ✅ 10 de 10 tareas; cerrada el 2026-12-14 tras las pruebas manuales ([PR #17](https://github.com/Junix1717/systempulse/pull/17), `889467e`) |
-| 3 — Interfaz y tiempo real | MVP | 🔄 plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md)) |
+| 3 — Interfaz y tiempo real | MVP | 🔄 plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md); [PR #18](https://github.com/Junix1717/systempulse/pull/18), `3d8f824`). 1 de 12 tareas |
 | 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
 | 5a — Alertas y exportación | v0.2 | ⏳ |
 | 5b — GPU | v0.3 | ⏳ |
@@ -71,7 +71,7 @@ Plan, arquitectura del frontend y **criterios de aceptación** de esta fase: [PH
 
 | ID | Tarea | Estado |
 | --- | --- | --- |
-| 3.10 | Respaldo del uso total de CPU con `GetSystemTimes` (campo `totalSource`) | ⏳ |
+| 3.10 | Respaldo del uso total de CPU con `GetSystemTimes` (campo `totalSource`) | ✅ Concordancia con PDH: 0,6–0,85 puntos de media enchufado y 0,9–1,75 con batería (con atípicos sueltos); con batería, 0 `null` en 600 lecturas ([TESTING](TESTING.md)) |
 | 3.11 | Puente Tauri: sampler en el estado, streams cancelables (`engine::stream`) y comandos IPC | ⏳ |
 | 3.1 | Sistema de diseño: tokens claro/oscuro, tipografía, densidad, página de muestra (barra de título nativa, D8) | ⏳ |
 | 3.2 | Shell: sidebar con las 11 secciones, rutas lazy, atajos | ⏳ |
