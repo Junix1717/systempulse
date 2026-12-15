@@ -112,7 +112,7 @@ systempulse/
 ├─ src/                    # Angular: app/, app/core/{tauri, generated}/, index.html, styles.scss
 ├─ public/
 ├─ scripts/                # verificación por CDP, medición de consumo y comparación de CPU, memoria, discos, red y procesos (ver TESTING.md)
-├─ docs/                   # BRIEF, PHASE0, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING, adr/, setup-check.ps1
+├─ docs/                   # BRIEF, PHASE0, PHASE3, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING, adr/, setup-check.ps1
 ├─ .github/workflows/ci.yml
 ├─ README.md, CHANGELOG.md, CLAUDE.md, LICENSE-MIT, LICENSE-APACHE
 └─ package.json, angular.json, tsconfig*.json, eslint.config.js, .prettierrc
