@@ -5,6 +5,10 @@
 // 2. Inyecta un <script> en línea: debe quedar BLOQUEADO (violación de script-src-elem).
 //    No vale probar con eval() vía CDP: lo evaluado por DevTools está exento de la CSP.
 // 3. Comprueba que Angular se renderizó (sus scripts sí deben poder ejecutarse).
+// 4. Comprueba que `style-src` no lleva nonce ni hash. Si los lleva (Tauri los añade
+//    cuando index.html tiene un `<style>` en línea, p. ej. por el critical CSS de
+//    Angular), el navegador ignora `'unsafe-inline'` y bloquea los estilos de los
+//    componentes, que Angular inyecta como `<style>` sin nonce (tarea 3.1).
 //
 // Uso: node scripts/check-csp.mjs <puerto>
 // Sale con código 0 si la CSP está activa y la app funciona. Ver docs/TESTING.md.
@@ -34,8 +38,13 @@ const result = JSON.parse(
   })()`),
 );
 
+const styleSrc = /style-src ([^;]*)/.exec(result.cspHeader ?? '')?.[1] ?? '';
+result.styleSrcAllowsAngular =
+  styleSrc.includes("'unsafe-inline'") && !/'(nonce|sha\d+)-/.test(styleSrc);
+
 const ok =
   Boolean(result.cspHeader) &&
+  result.styleSrcAllowsAngular &&
   !result.inlineScriptExecuted &&
   result.violations.includes('script-src-elem') &&
   result.angularRendered;

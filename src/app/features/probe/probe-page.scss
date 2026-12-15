@@ -1,0 +1,16 @@
+// Página provisional: la sustituye Overview en la tarea 3.5.
+.placeholder {
+  display: grid;
+  place-content: center;
+  gap: var(--sp-space-2);
+  min-height: 100vh;
+  text-align: center;
+}
+
+.probe {
+  margin-top: var(--sp-space-4);
+}
+
+.probe__error {
+  color: var(--sp-danger);
+}

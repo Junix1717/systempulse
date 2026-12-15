@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Sistema de diseño: temas claro y oscuro con tokens CSS (colores por recurso, estados, tipografía del sistema con cifras de ancho fijo, espaciado compacto, foco visible y respeto de «reducir movimiento»), contraste WCAG AA comprobado en el CI (`npm run check:contrast`), tema que sigue a Windows o se fija a mano con la barra de título nativa sincronizada, y página de muestra `/dev/styleguide` solo en desarrollo (tarea 3.1).
 - Recolector de CPU con métricas reales: uso total y por procesador lógico como el Administrador de tareas (PDH `% Processor Time`), frecuencia nominal (la «Velocidad» del Administrador de tareas) y frecuencia efectiva estimada (indicio de turbo o throttling), y datos fijos del equipo con la frecuencia base de cada núcleo (distingue P-cores y E-cores). Ejemplo `cpu_probe` y scripts `cpu-load.ps1` y `cpu-compare.ps1` para compararlo con el Administrador de tareas (tarea 2.3).
 - Recolector de memoria: total, disponible, usada, memoria comprometida y archivo de paginación reales (`GetPerformanceInfo` y `EnumPageFilesW`). El archivo de paginación pasa a ser opcional (`null` si no se puede leer). Ejemplo `memory_probe` y script `memory-compare.ps1` que lo compara automáticamente con PDH y WMI (tarea 2.4).
 - Recolector de discos: volúmenes con letra, etiqueta, sistema de archivos y tipo (SSD, HDD o extraíble), capacidad y espacio libre, y lectura y escritura en B/s por volumen. La capacidad pasa a ser opcional (`null` si no se puede leer). Ejemplo `disk_probe` y script `disk-compare.ps1` que lo compara automáticamente con PDH y WMI durante una escritura de 1 GB (tarea 2.5).
@@ -36,6 +37,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Corregido
 
+- Con estilos globales, el *critical CSS* de Angular hacía que Tauri añadiera un nonce a `style-src` y el navegador bloqueara los estilos de los componentes en el build embebido. Se desactiva el *inlining* y `check-csp.mjs` lo comprueba (tarea 3.1, antes de publicarse).
 - Cada recarga de la página dejaba un hilo de heartbeat huérfano, porque `Channel::send` sigue devolviendo `Ok` sin receptor. Ahora solo hay un heartbeat activo (tarea 1.7, antes de publicarse).
 - Las pruebas de CPU ya no fallan de forma intermitente con batería: en ese estado, Windows no puede calcular el uso de CPU en el 4–8 % de las lecturas, y las pruebas ahora toleran esos huecos aislados.
 

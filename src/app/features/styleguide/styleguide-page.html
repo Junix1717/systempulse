@@ -1,0 +1,169 @@
+<main class="styleguide sp-stack">
+  <header class="sp-row styleguide__header">
+    <h1 class="sp-title">Sistema de diseño</h1>
+    <span class="sp-badge">Solo en desarrollo</span>
+    <div class="sp-row styleguide__themes" role="group" aria-label="Tema">
+      @for (mode of modes; track mode.value) {
+        <button
+          type="button"
+          class="sp-button"
+          [attr.aria-pressed]="theme.mode() === mode.value"
+          [attr.data-testid]="'theme-' + mode.value"
+          (click)="theme.mode.set(mode.value)"
+        >
+          {{ mode.label }}
+        </button>
+      }
+    </div>
+    <span class="sp-caption" data-testid="resolved-theme">Aplicado: {{ theme.resolved() }}</span>
+  </header>
+
+  <section class="sp-stack" aria-labelledby="sg-colors">
+    <h2 id="sg-colors" class="sp-subtitle">Colores</h2>
+    @for (
+      group of [
+        { title: 'Neutros', items: neutrals },
+        { title: 'Recursos', items: resources },
+        { title: 'Estados', items: states },
+      ];
+      track group.title
+    ) {
+      <h3 class="sp-label">{{ group.title }}</h3>
+      <div class="sp-grid">
+        @for (swatch of group.items; track swatch.token) {
+          <div class="swatch sp-panel" data-contrast>
+            <span class="swatch__chip" [style.background]="'var(--sp-' + swatch.token + ')'"></span>
+            <div>
+              <p>{{ swatch.label }}</p>
+              <p class="sp-caption sp-mono">
+                --sp-{{ swatch.token }} · {{ values()[swatch.token] }}
+              </p>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-resources">
+    <h2 id="sg-resources" class="sp-subtitle">Valores por recurso</h2>
+    <div class="sp-grid">
+      @for (swatch of resources; track swatch.token) {
+        <div class="sp-panel sp-stack metric">
+          <span class="sp-label">{{ swatch.label }}</span>
+          <span class="sp-value" [style.color]="'var(--sp-' + swatch.token + ')'">23,4 %</span>
+          <span class="sp-caption">Texto secundario con cifras 1 234 567</span>
+          <svg viewBox="0 0 200 30" class="metric__chart" aria-hidden="true">
+            @for (points of segments(); track $index) {
+              <polyline [attr.points]="points" [style.stroke]="'var(--sp-' + swatch.token + ')'" />
+            }
+          </svg>
+        </div>
+      }
+      <div class="sp-panel sp-stack metric">
+        <span class="sp-label">Respaldo y huecos</span>
+        <span class="sp-value" [style.color]="'var(--sp-cpu)'">17,0 %</span>
+        <span class="sp-caption">Línea punteada: dato del respaldo. Hueco: sin dato.</span>
+        <svg viewBox="0 0 200 30" class="metric__chart" aria-hidden="true">
+          @for (points of segments(); track $index) {
+            <polyline
+              [attr.points]="points"
+              class="metric__fallback"
+              [style.stroke]="'var(--sp-cpu)'"
+            />
+          }
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-type">
+    <h2 id="sg-type" class="sp-subtitle">Tipografía</h2>
+    <div class="sp-panel sp-stack">
+      <p class="sp-title">Título de vista · 20 px</p>
+      <p class="sp-subtitle">Subtítulo · 16 px</p>
+      <p>Cuerpo · 14 px · Segoe UI Variable</p>
+      <p class="sp-label">Etiqueta · 13 px</p>
+      <p class="sp-caption">Pie · 12 px</p>
+      <p class="sp-value">2,61 GHz</p>
+      <p class="sp-mono">Monoespaciada · C:\Windows\System32</p>
+    </div>
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-space">
+    <h2 id="sg-space" class="sp-subtitle">Espaciado y radios</h2>
+    <div class="sp-panel sp-row spacing">
+      @for (n of spacing; track n) {
+        <div class="sp-stack spacing__item">
+          <span class="spacing__bar" [style.width]="'var(--sp-space-' + n + ')'"></span>
+          <span class="sp-caption sp-mono">space-{{ n }}</span>
+        </div>
+      }
+      <span class="radius radius--sm sp-caption">radius-sm</span>
+      <span class="radius radius--md sp-caption">radius-md</span>
+    </div>
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-controls">
+    <h2 id="sg-controls" class="sp-subtitle">Controles</h2>
+    <div class="sp-panel sp-row controls">
+      <button type="button" class="sp-button">Secundario</button>
+      <button type="button" class="sp-button sp-button--primary">Principal</button>
+      <button type="button" class="sp-button" disabled>Desactivado</button>
+      <label class="sp-row">
+        <span class="sp-label">Intervalo</span>
+        <select class="sp-select">
+          <option>0,5 s</option>
+          <option selected>1 s</option>
+          <option>2 s</option>
+        </select>
+      </label>
+      <span class="sp-badge">Próximamente</span>
+      <span>
+        Temperatura:
+        <span class="sp-unavailable" title="No disponible sin driver" aria-describedby="sg-temp"
+          >—</span
+        >
+        <span id="sg-temp" class="sp-visually-hidden">No disponible sin driver</span>
+      </span>
+    </div>
+  </section>
+
+  <section class="sp-stack" aria-labelledby="sg-table">
+    <h2 id="sg-table" class="sp-subtitle">Tabla</h2>
+    <div class="sp-panel">
+      <table class="sp-table">
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th class="sp-num">PID</th>
+            <th class="sp-num">CPU</th>
+            <th class="sp-num">Memoria</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>systempulse.exe</td>
+            <td class="sp-num">12 480</td>
+            <td class="sp-num">0,4 %</td>
+            <td class="sp-num">18,2 MB</td>
+          </tr>
+          <tr aria-selected="true">
+            <td>msedgewebview2.exe (seleccionado)</td>
+            <td class="sp-num">9 132</td>
+            <td class="sp-num">1,2 %</td>
+            <td class="sp-num">96,5 MB</td>
+          </tr>
+          <tr>
+            <td>System</td>
+            <td class="sp-num">4</td>
+            <td class="sp-num">0,1 %</td>
+            <td class="sp-num">
+              <span class="sp-unavailable" title="Windows niega el acceso sin elevación">—</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>

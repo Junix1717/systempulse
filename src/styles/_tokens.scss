@@ -1,0 +1,131 @@
+// Tokens de diseño de SystemPulse (tarea 3.1, PHASE3 §7).
+//
+// Todo color, espaciado o tamaño de la interfaz sale de aquí como custom
+// property `--sp-*`. Los componentes nunca escriben colores literales.
+//
+// Temas:
+// - `<html data-theme="light|dark">` lo pone `ThemeService` (modo sistema,
+//   claro u oscuro).
+// - Antes de que arranque Angular no hay `data-theme`: se sigue el tema de
+//   Windows con `prefers-color-scheme`, para que no haya un destello claro.
+//   No se puede usar un script en línea (CSP `script-src 'self'`).
+//
+// Contraste: `scripts/check-contrast.mjs` lee los mixins `light-theme` y
+// `dark-theme` de este archivo y comprueba que cada color de texto supere
+// 4,5:1 (WCAG AA) sobre `bg`, `surface` y `surface-raised`. Si cambias un
+// color, ejecuta `npm run check:contrast`.
+
+@mixin light-theme {
+  color-scheme: light;
+
+  // Neutros
+  --sp-bg: #f3f3f3;
+  --sp-surface: #ffffff;
+  --sp-surface-raised: #f9f9f9;
+  --sp-surface-hover: #f0f0f0;
+  --sp-surface-selected: #e8f1fb;
+  --sp-border: #d1d1d1;
+  --sp-border-strong: #9e9e9e;
+  --sp-text: #1b1b1b;
+  --sp-muted: #5c5c5c;
+  --sp-accent: #005fb8;
+  --sp-on-accent: #ffffff;
+  --sp-focus: #005fb8;
+
+  // Recursos: el mismo color en todas las vistas
+  --sp-cpu: #0a64c8;
+  --sp-memory: #7a3dc2;
+  --sp-disk: #1a7d3c;
+  --sp-network: #b04f0a;
+
+  // Estados
+  --sp-warning: #8a5d00;
+  --sp-danger: #c42b1c;
+  --sp-unavailable: #6b6b6b;
+
+  // Gráficos
+  --sp-grid: #e5e5e5;
+  --sp-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+}
+
+@mixin dark-theme {
+  color-scheme: dark;
+
+  --sp-bg: #1c1c1c;
+  --sp-surface: #262626;
+  --sp-surface-raised: #2e2e2e;
+  --sp-surface-hover: #303030;
+  --sp-surface-selected: #343434;
+  --sp-border: #454545;
+  --sp-border-strong: #6e6e6e;
+  --sp-text: #f2f2f2;
+  --sp-muted: #ababab;
+  --sp-accent: #60b4ff;
+  --sp-on-accent: #0b0b0b;
+  --sp-focus: #60b4ff;
+
+  --sp-cpu: #5aa8f8;
+  --sp-memory: #b88ef5;
+  --sp-disk: #5ccb7e;
+  --sp-network: #f39c53;
+
+  --sp-warning: #f0c050;
+  --sp-danger: #ff8a7a;
+  --sp-unavailable: #9c9c9c;
+
+  --sp-grid: #353535;
+  --sp-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+}
+
+// Tokens que no dependen del tema.
+@mixin scale {
+  // Tipografía: la del sistema, sin descargar fuentes (CSP `font-src 'self'`).
+  --sp-font: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --sp-font-display:
+    'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --sp-font-mono: 'Cascadia Mono', Consolas, monospace;
+  --sp-text-xs: 0.75rem; // 12 px
+  --sp-text-sm: 0.8125rem; // 13 px
+  --sp-text-md: 0.875rem; // 14 px: cuerpo
+  --sp-text-lg: 1rem; // 16 px
+  --sp-text-xl: 1.25rem; // 20 px: título de vista
+  --sp-text-2xl: 1.75rem; // 28 px: valor principal de una tarjeta
+  --sp-weight-regular: 400;
+  --sp-weight-semibold: 600;
+  --sp-leading: 1.4;
+
+  // Espaciado en pasos de 4 px (densidad compacta de escritorio)
+  --sp-space-1: 0.25rem;
+  --sp-space-2: 0.5rem;
+  --sp-space-3: 0.75rem;
+  --sp-space-4: 1rem;
+  --sp-space-5: 1.5rem;
+  --sp-space-6: 2rem;
+
+  --sp-radius-sm: 4px;
+  --sp-radius-md: 6px;
+  --sp-control-height: 2rem;
+  --sp-sidebar-width: 220px;
+  --sp-row-height: 2rem;
+
+  --sp-duration: 120ms;
+}
+
+:root {
+  @include scale;
+  @include light-theme;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    @include dark-theme;
+  }
+}
+
+:root[data-theme='light'] {
+  @include light-theme;
+}
+
+:root[data-theme='dark'] {
+  @include dark-theme;
+}

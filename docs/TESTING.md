@@ -78,10 +78,12 @@ npm run build
 
 | Prueba | Archivo | Qué verifica |
 | --- | --- | --- |
-| `should create the app` / `should render title` | `src/app/app.spec.ts` | El componente raíz se crea y muestra el título |
-| `should render the ping response from the backend` | ídem | La vista muestra la respuesta de `ping` (con `mockIPC`) |
-| `stores the ping response and updates the tick from the channel` | `src/app/core/tauri/backend-probe.spec.ts` | El servicio guarda el `pong` y actualiza el contador desde el `Channel` |
+| `applies a theme to the document on start` | `src/app/app.spec.ts` | El componente raíz aplica un tema (`data-theme`) al arrancar |
+| `should render title`, `should render the static info and a dash while there is no snapshot` | `src/app/features/probe/probe-page.spec.ts` | La página de sonda muestra el modelo de CPU (con `mockIPC`) y «—», nunca 0, sin snapshot |
+| `loads the static info and receives snapshots through the channel` | `src/app/core/tauri/backend-probe.spec.ts` | `get_static_info`, `subscribe` con `topics: []` y snapshots desde el `Channel` |
 | `exposes an error when the backend rejects the call` | ídem | Muestra un error si el backend falla |
+| `follows Windows in system mode, also when Windows changes`, `a fixed mode ignores Windows`, `syncs the native title bar with the chosen mode` | `src/app/core/theme/theme.service.spec.ts` | `data-theme` sigue a `prefers-color-scheme` (con un `matchMedia` falso) salvo con un modo fijo; `set_window_theme` recibe el modo |
+| `switches the theme from its buttons`, `draws a gap in the sample chart instead of a zero`, `explains every unavailable value` | `src/app/features/styleguide/styleguide-page.spec.ts` | Página de muestra: conmutador de tema, huecos sin dibujar como 0 y «—» siempre con motivo |
 
 ## Verificación en la ventana real
 
@@ -91,7 +93,9 @@ Las pruebas unitarias no ejecutan WebView2. Para comprobar la app de verdad, se 
 | --- | --- | --- |
 | `scripts/verify-stream.mjs <puerto> [--reloads N]` | `get_static_info` responde; llegan unos 3 snapshots reales en 3 s; tras cada una de N recargas, el stream anterior ya está cerrado (`unsubscribe` de su id da `false`) y solo queda el nuevo; no hay errores en consola | `tauri dev` y build embebido |
 | `scripts/measure-consumption.ps1` | Consumo de CPU y RAM del backend y de WebView2 por separado (ver «Mediciones de consumo») | Build de release |
-| `scripts/check-csp.mjs <puerto>` | Tauri envía la cabecera CSP; un `<script>` en línea queda bloqueado; Angular carga | **Solo con el build embebido** (en dev la CSP no se aplica) |
+| `scripts/check-csp.mjs <puerto>` | Tauri envía la cabecera CSP; un `<script>` en línea queda bloqueado; `style-src` no lleva nonce ni hash (si no, los estilos de los componentes quedan bloqueados); Angular carga | **Solo con el build embebido** (en dev la CSP no se aplica) |
+| `scripts/verify-styleguide.mjs <puerto> [--screenshots <carpeta>]` | La página `/dev/styleguide` cambia de tema con sus botones (`data-theme`, tokens y tema de la ventana nativa); «sistema» sigue a Windows; no hay peticiones fuera de la app ni errores de consola; capturas PNG opcionales | **Solo `tauri dev`** (la página no existe en producción) |
+| `npm run check:contrast` (`scripts/check-contrast.mjs`) | Contraste WCAG ≥ 4,5:1 de cada color de texto sobre cada fondo, en ambos temas, leído de `src/styles/_tokens.scss` | Sin la app; también en el CI |
 
 ### Procedimiento
 
@@ -132,6 +136,7 @@ Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con
 | --- | --- | --- |
 | 2026-12-13 | 1.4 | `tauri dev` y build embebido: Angular renderiza, sin errores; RSS del proceso Rust ~30 MB. CSP activa (inline bloqueado) |
 | 2026-12-13 | 1.8 | Build embebido: se crea `systempulse.2026-12-13.log` al arrancar; registra arranque, `ping`, relevo de heartbeat tras recargar (`generation=1` se detiene al arrancar la 2) y `exiting` al cerrar con `CloseMainWindow` (salida con código 0) |
+| 2026-12-14 | 3.1 | `tauri dev` con CDP: `verify-styleguide.mjs` correcto: claro y oscuro cambian `data-theme`, los tokens y el tema de la ventana (barra nativa); «sistema» sigue a Windows (oscuro en este equipo); 0 peticiones fuera de la app; sin errores de consola; capturas de ambos temas revisadas. `check:contrast`: 51 pares por tema ≥ 4,5:1 (peor: disco sobre seleccionado, 4,55:1; no disponible sobre seleccionado en oscuro, 4,53:1). Build embebido: el *critical CSS* de Angular añadía un nonce a `style-src` y bloqueaba los estilos de los componentes (1 error de CSP en consola); tras desactivarlo, `check-csp.mjs` (con la comprobación nueva de `style-src`) y `verify-stream.mjs --reloads 2` correctos, sin errores |
 | 2026-12-14 | 3.11 | Build embebido con CDP: CSP activa (inline bloqueado); `verify-stream.mjs --reloads 3` correcto: 3 snapshots en 3 s en cada página, ids 1→4, cada stream anterior ya cerrado tras recargar, el actual se cierra una vez; 26 hilos antes y después de las recargas; sin errores de consola. Log: un `stream abierto` y un `streams cerrados count=1` por recarga; al cerrar con `CloseMainWindow`, `sampler detenido`, `hilo de reparto de snapshots detenido`, `telemetría detenida en orden streams=0 cycles=20 failed=0` y `SystemPulse exiting` (código 0) |
 | 2026-12-13 | 1.7 | `ping` OK; contador +3 en 3,0 s (dev y embebido); tras 3 recargas, hilos estables (12 en dev). Antes de la corrección: +1 hilo por recarga |
 

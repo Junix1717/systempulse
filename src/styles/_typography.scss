@@ -1,0 +1,40 @@
+// Clases de tipografía (tarea 3.1).
+
+.sp-title {
+  font-family: var(--sp-font-display);
+  font-size: var(--sp-text-xl);
+  font-weight: var(--sp-weight-semibold);
+}
+
+.sp-subtitle {
+  font-size: var(--sp-text-lg);
+  font-weight: var(--sp-weight-semibold);
+}
+
+.sp-label {
+  color: var(--sp-muted);
+  font-size: var(--sp-text-sm);
+}
+
+.sp-caption {
+  color: var(--sp-muted);
+  font-size: var(--sp-text-xs);
+}
+
+// Valor principal de una tarjeta.
+.sp-value {
+  font-family: var(--sp-font-display);
+  font-size: var(--sp-text-2xl);
+  font-weight: var(--sp-weight-semibold);
+  line-height: 1.1;
+}
+
+// Cifras de ancho fijo: los números no «bailan» al cambiar cada segundo.
+.sp-numeric,
+.sp-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-mono {
+  font-family: var(--sp-font-mono);
+}
