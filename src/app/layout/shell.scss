@@ -1,0 +1,103 @@
+:host {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--sp-sidebar-width);
+  padding: var(--sp-space-2);
+  background: var(--sp-surface);
+  border-right: 1px solid var(--sp-border);
+  overflow-y: auto;
+  transition: width var(--sp-duration);
+
+  &--collapsed {
+    width: calc(1.25rem + 2 * var(--sp-space-3) + 2 * var(--sp-space-2));
+  }
+}
+
+.sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--sp-control-height);
+  margin-bottom: var(--sp-space-2);
+}
+
+.sidebar__brand {
+  padding-left: var(--sp-space-3);
+  font-family: var(--sp-font-display);
+  font-weight: var(--sp-weight-semibold);
+}
+
+.sidebar__toggle,
+.sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-space-3);
+  min-height: var(--sp-control-height);
+  padding: var(--sp-space-1) var(--sp-space-3);
+  border-radius: var(--sp-radius-sm);
+  color: var(--sp-text);
+
+  &:hover {
+    background: var(--sp-surface-hover);
+  }
+}
+
+.sidebar__toggle {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.sidebar__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar__link {
+  position: relative;
+  text-decoration: none;
+
+  &--active {
+    background: var(--sp-surface-selected);
+
+    // Marca de la sección activa, como en la navegación de Windows 11.
+    &::before {
+      position: absolute;
+      top: 25%;
+      bottom: 25%;
+      left: 0;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--sp-accent);
+      content: '';
+    }
+  }
+
+  &--soon {
+    color: var(--sp-muted);
+  }
+}
+
+.sidebar__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}

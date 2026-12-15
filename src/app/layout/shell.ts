@@ -1,0 +1,67 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+
+import { Icon } from '../shared/icons/icon';
+import { SECTIONS, Section, sectionForShortcut } from './sections';
+
+/** Por debajo de este ancho la barra lateral se pliega sola (ventana mínima: 960 px). */
+const NARROW_QUERY = '(max-width: 1099px)';
+
+/**
+ * Marco de la app (tarea 3.2): barra lateral con las 11 secciones y el
+ * contenido de la ruta activa.
+ *
+ * - La barra se pliega a iconos con su botón, y sola en ventanas estrechas.
+ * - `Ctrl+1…7` abre las secciones del MVP.
+ */
+@Component({
+  selector: 'sp-shell',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
+  templateUrl: './shell.html',
+  styleUrl: './shell.scss',
+  host: {
+    '(document:keydown)': 'onKeydown($event)',
+  },
+})
+export class Shell {
+  private readonly router = inject(Router);
+  private readonly media = inject(DOCUMENT).defaultView?.matchMedia?.(NARROW_QUERY) ?? null;
+
+  protected readonly sections = SECTIONS;
+
+  private readonly narrow = signal(this.media?.matches ?? false);
+  /** Lo que eligió el usuario con el botón; `null` = según el ancho. */
+  private readonly userCollapsed = signal<boolean | null>(null);
+  protected readonly collapsed = computed(() => this.userCollapsed() ?? this.narrow());
+
+  constructor() {
+    // Al cruzar el umbral de ancho manda otra vez el ancho, no la última elección.
+    const onChange = (event: MediaQueryListEvent) => {
+      this.narrow.set(event.matches);
+      this.userCollapsed.set(null);
+    };
+    this.media?.addEventListener('change', onChange);
+    inject(DestroyRef).onDestroy(() => this.media?.removeEventListener('change', onChange));
+  }
+
+  protected toggle(): void {
+    this.userCollapsed.set(!this.collapsed());
+  }
+
+  /** Texto del `title`: nombre, atajo y, si no está en el MVP, cuándo llega. */
+  protected hint(section: Section): string {
+    const parts = [section.label];
+    if (section.shortcut !== undefined) parts.push(`Ctrl+${section.shortcut}`);
+    if (section.comingIn) parts.push(`Próximamente: ${section.comingIn}`);
+    return parts.join(' · ');
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+    const section = sectionForShortcut(event.key);
+    if (!section) return;
+    event.preventDefault();
+    void this.router.navigate(['/', section.path]);
+  }
+}

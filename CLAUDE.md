@@ -18,8 +18,8 @@ _Actualizado: 2026-12-14._
 | --- | --- | --- |
 | 3.10 Respaldo del uso de CPU con `GetSystemTimes` | ✅ | PR #19 (`6f088c0`) |
 | 3.11 Puente Tauri (sampler, streams, comandos IPC) | ✅ | PR #20 (`5c2722b`) |
-| 3.1 Sistema de diseño | ✅ | rama `feat/design-system` (PR pendiente) |
-| 3.2 Shell | ⏳ | |
+| 3.1 Sistema de diseño | ✅ | PR #21 (`d75f093`) |
+| 3.2 Shell | ✅ | rama `feat/app-shell` (PR pendiente) |
 | 3.3 `TelemetryService` + stores | ⏳ | |
 | 3.4 Componentes compartidos | ⏳ | |
 | 3.5 Overview + consumo exigido | ⏳ | |
@@ -181,7 +181,9 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - `@angular/cdk` para virtual scroll y overlays; **sin Angular Material** (aspecto propio de app de escritorio).
 - Pausar las actualizaciones a la UI cuando la ventana está minimizada u oculta.
 - Al abrir una vista, precargar desde el ring buffer para que los gráficos no arranquen vacíos.
-- Las 11 secciones del brief en la navegación; las que no están en el MVP (GPU, Diagnostics, Alerts) aparecen desactivadas como "Próximamente".
+- Las 11 secciones del brief en la navegación (`src/app/layout/sections.ts`, tarea 3.2). Las que no están en el MVP (GPU, Diagnóstico, Alertas) y el Historial (Fase 4) se ven atenuadas con «Próximamente» y abren una página común que dice cuándo llegan (acordado en la 3.2). Atajos `Ctrl+1…7` para las 7 del MVP. La barra lateral se pliega a iconos con su botón y sola por debajo de 1100 px.
+- **Iconos:** Fluent UI System Icons (Microsoft, MIT), variante *Regular 20*: solo el trazado `d` copiado en `src/app/shared/icons/icons.ts` y mostrado con `<sp-icon>`; licencia en `THIRD-PARTY-NOTICES.md`. Sin paquete npm ni fuentes de iconos. Para añadir uno, copiar su `d` del repositorio de Microsoft.
+- Una sola suscripción `subscribe` para toda la app: volver a una vista no abre otro stream (el backend enviaría a todos).
 
 ### Dependencias
 
@@ -215,7 +217,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
 - `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
-- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs` y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
+- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs` `scripts/verify-shell.mjs` (navegación, atajos con teclado real y ventana mínima) y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
 
 ## Particularidades del entorno (Windows 11 + PowerShell 5.1)
 

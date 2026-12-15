@@ -28,7 +28,16 @@ export class BackendProbe {
   /** Mensaje de error si el backend no responde (p. ej. fuera de Tauri). */
   readonly error = signal<string | null>(null);
 
+  private started = false;
+
+  /**
+   * Abre el stream la primera vez y no hace nada las siguientes: hay una sola
+   * suscripción para toda la app (PHASE3 §8). Volver a la vista general no
+   * debe abrir otra, porque el backend seguiría enviando a todas (tarea 3.2).
+   */
   async start(): Promise<void> {
+    if (this.started) return;
+    this.started = true;
     try {
       this.staticInfo.set(await invoke<StaticInfo>('get_static_info'));
 

@@ -47,6 +47,22 @@ describe('BackendProbe', () => {
     expect(probe.snapshot()?.cpu.totalPct).toBe(12.5);
   });
 
+  it('subscribes only once even if started again', async () => {
+    let subscriptions = 0;
+    mockIPC((cmd) => {
+      if (cmd === 'get_static_info') return TEST_STATIC_INFO;
+      if (cmd === 'subscribe') return ++subscriptions;
+      throw new Error(`comando inesperado: ${cmd}`);
+    });
+
+    await probe.start();
+    await probe.start();
+    await probe.start();
+
+    expect(subscriptions).toBe(1);
+    expect(probe.streamId()).toBe(1);
+  });
+
   it('exposes an error when the backend rejects the call', async () => {
     mockIPC(() => {
       throw new Error('backend caído');
