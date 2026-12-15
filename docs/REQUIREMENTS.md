@@ -68,6 +68,8 @@ Definiciones **confirmadas en la tarea 2.3** (`systempulse_core::collect::CpuCol
 | --- | --- | --- | --- |
 | Uso total (%) | Tiempo no ocioso de todos los procesadores lógicos en el último intervalo, recortado a 0–100 | PDH `(_Total)\% Processor Time` | Administrador de tareas → Rendimiento → CPU, «Uso» |
 | Uso por procesador lógico (%) | Lo mismo para cada procesador lógico, ordenado por número de procesador (CPU 0…11) | PDH `(*)\% Processor Time` | Ídem, vista «Procesadores lógicos» (no comparado aún uno a uno) |
+
+**Con batería, huecos en el uso** (visto el 2026-12-14): PDH no puede calcular `% Processor Time` en el 4–8 % de las lecturas (`PDH_CALC_NEGATIVE_DENOMINATOR`, en todas las consultas a la vez y también con el objeto `Processor`), y un núcleo concreto puede pasar segundos sin valor válido. Enchufado: 0 de 300. `GetSystemTimes` no muestra ninguna anomalía en esos instantes. El recolector da esas muestras como `null`, según la convención; la UI debe dibujarlas como huecos, no como 0. Posible mejora, pendiente de decidir: usar `GetSystemTimes` para el total cuando PDH no da valor.
 | Frecuencia nominal (MHz), `nominalFreqMhz` | Frecuencia nominal media que Windows asigna a los procesadores. **No refleja el turbo ni el throttling** | PDH `(_Total)\Processor Frequency` | «Velocidad» |
 | Frecuencia efectiva **estimada** (MHz), `effectiveFreqMhz` | `% Processor Performance (_Total)` × **media** de las bases por núcleo (1366,7 MHz en este equipo). Sube por encima de la base con turbo y baja por debajo con throttling | PDH `(_Total)\% Processor Performance` + `MaxMhz` | Ninguna en el Administrador de tareas. No contrastada con una herramienta externa |
 | Frecuencia base (MHz) | La mayor de las bases por núcleo (en CPU híbridas, la de los P-cores) | `CallNtPowerInformation(ProcessorInformation)` → `MaxMhz` | «Velocidad base» |
@@ -145,7 +147,7 @@ Definiciones **confirmadas en la tarea 2.5** (`systempulse_core::collect::DiskCo
 | Capacidad frente a WMI | Idéntica |
 | Libre frente a WMI | 0,1 MB |
 
-Las unidades extraíbles aparecen y desaparecen: la lista se reconstruye en cada muestra, sin errores. Un volumen nuevo empieza sin tasas y uno que se quita deja de listarse y se olvida su estado (probado con lecturas simuladas en pruebas unitarias). **Pendiente:** la prueba con un pendrive USB real, que se hará junto con las demás pruebas manuales antes de cerrar la Fase 2.
+Las unidades extraíbles aparecen y desaparecen: la lista se reconstruye en cada muestra, sin errores. Un volumen nuevo empieza sin tasas y uno que se quita deja de listarse y se olvida su estado (probado con lecturas simuladas en pruebas unitarias). Probado también con un pendrive USB real el 2026-12-14: aparece al segundo de montarlo, con sus tasas al ciclo siguiente, y desaparece al quitarlo, sin fallos (ver `docs/TESTING.md`).
 
 ### Red (RF-05)
 
@@ -210,4 +212,4 @@ La suma queda siempre algo por debajo del total: el tiempo de las interrupciones
 | RF-07 GPU | R6 |
 | RF-08 historial | R8, [DATABASE.md](DATABASE.md) |
 | RNF-01 consumo | D5, R1 |
-| PDH en Windows en otros idiomas | R9: se prueba con Windows en es-MX antes de cerrar la Fase 2 |
+| PDH en Windows en otros idiomas | R9: `PdhAddEnglishCounterW`; verificado con Windows en es-MX el 2026-12-14 ([TESTING.md](TESTING.md), «PDH con Windows en es-MX») |

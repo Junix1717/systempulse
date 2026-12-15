@@ -10,7 +10,7 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | --- | --- | --- |
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
 | 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas |
-| 2 — Motor de recopilación | MVP | 🔄 aprobada el 2026-12-13 |
+| 2 — Motor de recopilación | MVP | ✅ 10 de 10 tareas; cerrada el 2026-12-14 tras las pruebas manuales |
 | 3 — Interfaz y tiempo real | MVP | ⏳ |
 | 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
 | 5a — Alertas y exportación | v0.2 | ⏳ |
@@ -57,7 +57,13 @@ Notas de la fase:
 | 2.7 | Recolector de procesos (CPU normalizado, memoria, detalle bajo demanda) | ✅ [PR #13](https://github.com/Junix1717/systempulse/pull/13), `610cf28` |
 | 2.8 | Sampler con temporización por deadline, broadcast y ring buffer | ✅ PR #14 (`e7db6da`): 10 min a 1 Hz sin deriva ([TESTING](TESTING.md)) |
 | 2.9 | Suscripciones por tema | ✅ PR #15 (`7d3e061`): sin suscriptores, `process_samples` no crece |
-| 2.10 | Benchmark de un ciclo completo | 🔄 rama `perf/cycle-benchmark`: 1,24 ms sin procesos y 4,82 ms con procesos ([TESTING](TESTING.md)); pendiente de PR |
+| 2.10 | Benchmark de un ciclo completo | ✅ [PR #16](https://github.com/Junix1717/systempulse/pull/16), `42b2f76`: 1,24 ms sin procesos y 4,82 ms con procesos ([TESTING](TESTING.md)) |
+
+Cierre de la fase (2026-12-14, rama `docs/close-phase-2`), con detalle en [TESTING.md](TESTING.md), «Pruebas manuales del cierre de la Fase 2»:
+
+- **Pendrive USB (2.5):** `examples/disk_watch.rs` vio aparecer y desaparecer el volumen extraíble sin fallos ni plazos saltados.
+- **PDH con Windows en es-MX (R9):** `scripts/locale-check.ps1` terminó OK con los nombres de contadores localizados activos.
+- **Hallazgo:** con batería, PDH no da `% Processor Time` en el 4–8 % de las lecturas. El recolector devuelve `null` y las pruebas de CPU toleran huecos aislados. Queda pendiente decidir si se usa `GetSystemTimes` como respaldo del uso total.
 
 ## Fase 3 — Interfaz y tiempo real
 
