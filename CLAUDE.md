@@ -16,8 +16,8 @@ _Actualizado: 2026-12-14._
 
 | Fase 3 — Tarea (en orden de ejecución) | Estado | Dónde |
 | --- | --- | --- |
-| 3.10 Respaldo del uso de CPU con `GetSystemTimes` | ✅ | rama `feat/cpu-systimes-fallback` (PR pendiente) |
-| 3.11 Puente Tauri (sampler, streams, comandos IPC) | ⏳ | |
+| 3.10 Respaldo del uso de CPU con `GetSystemTimes` | ✅ | PR #19 (`6f088c0`) |
+| 3.11 Puente Tauri (sampler, streams, comandos IPC) | ✅ | rama `feat/tauri-bridge` (PR pendiente) |
 | 3.1 Sistema de diseño | ⏳ | |
 | 3.2 Shell | ⏳ | |
 | 3.3 `TelemetryService` + stores | ⏳ | |
@@ -119,7 +119,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - `Snapshot` inmutable por ciclo, compartido como `Arc<Snapshot>`: `{ ts_ms, cpu, memory, disks, networks, processes?, gpu? }`.
 - **Push, no pull:** el backend envía por `Channel`; la UI no hace polling con `invoke`.
 - **Suscripción por tema:** procesos y detalle por núcleo solo se recolectan si alguna vista está suscrita.
-- Comandos IPC: `get_static_info`, `subscribe`/`unsubscribe`, `get_history(range, resolution, metrics)`, `get_process_detail(pid)`, `get_settings`/`update_settings`.
+- Comandos IPC: `get_static_info`, `get_recent`, `subscribe(topics, onSnapshot) -> id`/`unsubscribe(id)`, `get_process_detail(pid)` (implementados en la 3.11, `src-tauri/src/commands/telemetry.rs`); después `get_history(range, resolution, metrics)` y `get_settings`/`update_settings`.
 - **Tipos TS generados desde Rust con `ts-rs`** en `src/app/core/generated`; nunca escribirlos a mano. Los escribe `cargo test` (configuración en `.cargo/config.toml`: carpeta de salida y `TS_RS_LARGE_INT = "number"`, porque el JSON envía los `u64` como `number`). Tras cambiar un struct del modelo, ejecutar `cargo test` y commitear los `.ts`: el CI falla si están desactualizados. Están excluidos de ESLint y Prettier.
 - **Convenciones del modelo** (`systempulse_core::model`): JSON en `camelCase`; `Option` = «no disponible» (llega como `null`), nunca 0; unidades base (bytes, bytes/s, MHz, % de 0 a 100); timestamps en ms Unix UTC; los datos fijos van en `StaticInfo`, no en cada `Snapshot`.
 
@@ -150,8 +150,8 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 - **Sampler** en hilo de SO dedicado (`std::thread`), único dueño de los recolectores: **nada de `Mutex` alrededor de `System`**. Publica en `tokio::sync::broadcast`. **Implementado en la 2.8** (`systempulse_core::engine`): `Sampler::spawn(config, factory)` crea la fuente **dentro** del hilo (PDH no es `Send`) y devuelve su error; espera con `recv_timeout` sobre el canal de parada (soltar el emisor lo despierta: apagado inmediato); salta plazos perdidos (`SamplerStats::skipped`); ring buffer con `Mutex` solo sobre el ring; `SystemSource` = CPU + memoria + discos + red (sin procesos hasta la 2.9). `tokio` solo con `sync`. Las pruebas de temporización no exigen retraso 0: en Windows un temporizador despierta hasta ~15,6 ms tarde; se comprueba que **no crezca**.
 - **Suscripciones por tema (implementado en la 2.9):** `Sampler::subscribe_topic(Topic::Processes)` devuelve una `TopicSubscription` (guarda RAII: `Drop` resta el contador atómico del tema). Cada ciclo pasa los temas activos en `SampleContext.topics`; `SystemSource` crea el `ProcessCollector` al primer ciclo con suscriptores (ese snapshot sale sin procesos: un ciclo después ya hay % de CPU de un intervalo completo) y lo **suelta** al quedarse sin ellos (si no, el primer % al volver promediaría todo el hueco). `SamplerStats::process_samples` cuenta los snapshots con procesos. El ring buffer guarda copias **sin** procesos (ADR 0006). CPU, memoria, discos y red se recolectan siempre; el detalle por núcleo no es tema aparte: sale de la misma consulta PDH que el total (~0,3 ms).
-- **Puente UI:** tarea tokio por suscripción, con throttling propio. `Lagged` es aceptable (solo importa el último snapshot).
-- **Ciclo de vida de los streams:** `tauri::ipc::Channel::send` sigue devolviendo `Ok` después de recargar la página, aunque nadie escuche (comprobado en la tarea 1.7). Por tanto, un error de envío **no** sirve para saber que el frontend se fue: cada stream necesita una cancelación explícita (generación, `CancellationToken` o `unsubscribe`). El heartbeat de la 1.7 usa un contador de generación en `State`; las suscripciones de la 2.9/3.3 deben resolverlo igual.
+- **Puente UI (implementado en la 3.11, `engine::stream`):** un solo hilo de SO (`systempulse-streams`) lee el broadcast con `blocking_recv` y reparte cada snapshot entre los streams abiertos (`StreamHub`); cada uno escribe en un `SnapshotSink` (en `src-tauri`, `ChannelSink` sobre `Channel<Snapshot>`). Se eligió un hilo en vez de una tarea tokio por suscripción para no añadir features de tokio (`rt`, `macros`) y hacer la copia sin procesos una sola vez por ciclo. Los streams que no pidieron procesos reciben esa copia; los que sí guardan una `TopicSubscription`. `Lagged` se ignora (solo importa el último snapshot). Sin throttling propio todavía: cada stream recibe todos los snapshots del sampler. **El emisor del broadcast no vive en `Shared`** (lo guardan el `Sampler` y su hilo): si no, una `TopicSubscription` viva lo mantendría y los receptores no verían nunca el cierre. Orden de apagado: `close_all` → `Sampler::shutdown` → `StreamHub::join`.
+- **Ciclo de vida de los streams:** `tauri::ipc::Channel::send` sigue devolviendo `Ok` después de recargar la página, aunque nadie escuche (comprobado en la tarea 1.7). Por tanto, un error de envío **no** sirve para saber que el frontend se fue: cada stream necesita una cancelación explícita (generación, `CancellationToken` o `unsubscribe`). Desde la 3.11, `unsubscribe(id)` cierra un stream y `Builder::on_page_load` (`PageLoadEvent::Started`) cierra **todos** al recargar o navegar; el contador de generación del heartbeat de la 1.7 ya no existe.
 - **Escritor SQLite:** hilo dedicado, `mpsc` acotado, inserción por lotes cada 15–30 s en una transacción. La persistencia no puede perder datos en silencio.
 - **Lectores de historial:** `spawn_blocking` con conexión propia de solo lectura (WAL).
 - Usar `tauri::async_runtime`; no crear otro runtime de tokio.
@@ -213,7 +213,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
 - `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
-- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-heartbeat.mjs` y `scripts/check-csp.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
+- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs` y `scripts/check-csp.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
 
 ## Particularidades del entorno (Windows 11 + PowerShell 5.1)
 

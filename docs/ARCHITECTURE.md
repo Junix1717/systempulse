@@ -47,6 +47,7 @@ Hexagonal ligera en tres capas:
 | `error`: `CollectError` (`Os`, `Unavailable`) | ✅ Tarea 2.2. `Err` solo si no se produjo nada; los fallos parciales son campos `None` |
 | `engine::Sampler`, `engine::SystemSource` | ✅ Tarea 2.8. Hilo `systempulse-sampler` dueño de los recolectores (creados dentro del hilo: PDH no es `Send`); plazos `t0 + N·intervalo` esperados con `recv_timeout` sobre el canal de parada (despierta al instante al apagar); los plazos perdidos se saltan. Publica `Arc<Snapshot>` por `broadcast` y guarda los últimos 300 en un ring buffer (`Mutex` solo sobre el ring). Contadores atómicos (`SamplerStats`). Valores de [ADR 0006](adr/0006-frecuencias-y-retencion.md). Procesos bajo suscripción desde la 2.9 (fila siguiente); configuración en caliente en la 3.9 |
 | `engine::Topic`, `engine::TopicSubscription` | ✅ Tarea 2.9. `Sampler::subscribe_topic` devuelve una guarda RAII que cuenta suscriptores por tema con un atómico; el sampler pasa los temas activos en `SampleContext.topics`. `SystemSource` solo crea el recolector de procesos mientras hay suscriptores y lo suelta al quedarse sin ellos. El ring buffer guarda copias sin procesos. |
+| `engine::StreamHub`, `engine::SnapshotSink` | ✅ Tarea 3.11. Un hilo `systempulse-streams` lee el broadcast y reparte cada snapshot entre los streams abiertos; cada stream escribe en un `SnapshotSink` (trait del núcleo; `src-tauri` lo implementa con `Channel`). Quien pidió procesos guarda una `TopicSubscription`; a los demás se les envía una copia sin la lista, hecha una sola vez por ciclo. Cancelación explícita con `close(id)` y `close_all()`; un sink que responde `SinkClosed` cierra su stream. El hilo termina cuando el sampler se apaga: por eso el emisor del broadcast no vive en el estado compartido con las `TopicSubscription` |
 | `store`, `config` | ⏳ Fase 3 y Fase 4. Los módulos se crean cuando tienen contenido real |
 | `analysis` | ⏳ v0.2+ |
 
@@ -55,19 +56,18 @@ Hexagonal ligera en tres capas:
 | Elemento | Archivo | Estado |
 | --- | --- | --- |
 | Arranque (`run()`), registro de comandos y estado | `src/lib.rs` | ✅ |
-| `ping` → `"pong · systempulse-core <versión>"` | `src/commands/system.rs` | ✅ (tarea 1.7) |
-| `start_heartbeat(on_tick: Channel<u64>)` | `src/commands/system.rs` | ✅ (tarea 1.7). Es una prueba temporal del streaming |
-| `HeartbeatState` (generación `Arc<AtomicU64>`) | `src/commands/system.rs` | ✅ Garantiza un único heartbeat activo |
+| `Telemetry` (estado): `Sampler` + `StreamHub` en un `Mutex<Option<…>>` y los datos fijos leídos al arrancar; `ChannelSink` (`SnapshotSink` sobre `Channel<Snapshot>`) | `src/telemetry.rs` | ✅ Tarea 3.11. Arranca en `Builder::manage`; apagado ordenado en `RunEvent::Exit` (antes de vaciar el log) |
+| Comandos `get_static_info`, `get_recent`, `subscribe(topics, onSnapshot) -> id`, `unsubscribe(id)`, `get_process_detail(pid)` | `src/commands/telemetry.rs` | ✅ Tarea 3.11. Sustituyen a `ping` y al heartbeat de la 1.7 |
+| Cierre de los streams al recargar o navegar (`on_page_load`, `PageLoadEvent::Started`) | `src/lib.rs` | ✅ Tarea 3.11 |
 | Logs con `tracing`: archivo diario (14 días) escrito en un hilo aparte, consola en debug, filtro `SYSTEMPULSE_LOG`, hook de `panic`, vaciado en `RunEvent::Exit` | `src/logging.rs`, `src/lib.rs` | ✅ (tarea 1.8) |
-| Puente bus → `Channel` | — | ⏳ Tarea 3.3 (las suscripciones del núcleo ya existen: tarea 2.9) |
 | Configuración: ventana 1280×800 (mínimo 960×600), CSP restrictiva, capabilities `core:default` | `tauri.conf.json`, `capabilities/default.json` | ✅ |
 
 ### Frontend (`src/`)
 
 | Elemento | Archivo | Estado |
 | --- | --- | --- |
-| Componente raíz (marcador provisional) | `app/app.ts`, `app.html` | ✅ Muestra el `ping` y el contador |
-| `BackendProbe` (signals: `pong`, `tick`, `error`) | `app/core/tauri/backend-probe.ts` | ✅ Temporal; lo sustituirá `TelemetryService` (tarea 3.3) |
+| Componente raíz (marcador provisional) | `app/app.ts`, `app.html` | ✅ Muestra el modelo de CPU, el uso de CPU del último snapshot y cuántos han llegado |
+| `BackendProbe` (signals: `staticInfo`, `snapshot`, `received`, `streamId`, `error`) | `app/core/tauri/backend-probe.ts` | ✅ Temporal (3.11); lo sustituirá `TelemetryService` (tarea 3.3) |
 | Tipos generados con `ts-rs` (uno por archivo: `Snapshot.ts`, `CpuMetrics.ts`…) | `app/core/generated/` | ✅ Tarea 2.1. Los escribe `cargo test`; el CI falla si están desactualizados. Fuera de ESLint y Prettier |
 | Shell, sidebar, vistas, sistema de diseño | `layout/`, `features/`, `shared/` | ⏳ Fase 3 |
 
@@ -75,16 +75,16 @@ Hexagonal ligera en tres capas:
 
 Hay dos patrones, y los dos están probados en la ventana real:
 
-1. **Petición → respuesta** con `invoke('comando', args)`. Lo usan `ping` y lo usarán `get_history`, `get_settings` y similares.
+1. **Petición → respuesta** con `invoke('comando', args)`. Lo usan `get_static_info`, `get_recent` y `get_process_detail`, y lo usarán `get_history`, `get_settings` y similares.
 2. **Streaming del backend** con `tauri::ipc::Channel<T>`. Es el patrón de la telemetría en tiempo real: el backend empuja los datos y la UI **no** hace polling.
-   - Los argumentos en `snake_case` de Rust llegan como `camelCase` en JS (`on_tick` → `onTick`).
-   - **Ciclo de vida:** `Channel::send` sigue devolviendo `Ok` tras recargar la página aunque nadie escuche. Un error de envío no indica que el frontend se haya ido, así que todo stream necesita una cancelación explícita: generación, `CancellationToken` o `unsubscribe`.
+   - Los argumentos en `snake_case` de Rust llegan como `camelCase` en JS (`on_snapshot` → `onSnapshot`).
+   - **Ciclo de vida:** `Channel::send` sigue devolviendo `Ok` tras recargar la página aunque nadie escuche. Un error de envío no indica que el frontend se haya ido, así que todo stream necesita una cancelación explícita: `unsubscribe(id)` o, al recargar la página, `on_page_load` cierra todos (tarea 3.11).
 
 ## Concurrencia
 
-- **Hoy:** el heartbeat corre en un hilo de SO dedicado (`std::thread`) con temporización por **deadline** (`inicio + N·intervalo`), probada con un test que verifica que el retraso no se acumula.
 - **Sampler (tarea 2.8):** un hilo de SO, único dueño de los recolectores y sin `Mutex` a su alrededor, que publica `Arc<Snapshot>` en un `tokio::sync::broadcast` y los guarda en un ring buffer. Plazos fijos con `recv_timeout`: en 10 min a 1 Hz el retraso no crece (ver [TESTING.md](TESTING.md)). El apagado es soltar el emisor del canal de parada y esperar al hilo (`Drop`).
 - **Suscripciones por tema (tarea 2.9):** cada vista que necesita procesos guarda una `TopicSubscription`; soltarla (también por un pánico) cancela la suscripción. Sin suscriptores, el recolector de procesos no existe y `SamplerStats::process_samples` no crece. Lo verifican las pruebas unitarias (fuente simulada) y de integración (recolectores reales).
+- **Streams hacia la UI (tarea 3.11):** un hilo de reparto (`StreamHub`) con `blocking_recv` sobre el broadcast, en vez de una tarea tokio por suscripción: no hace falta el runtime de tokio en el núcleo y la copia sin procesos se hace una vez por ciclo. Los comandos solo bloquean el `Mutex` del estado lo que dura cada llamada; el hilo de reparto bloquea su lista de streams mientras envía, y `Channel::send` no espera al hilo principal (encola el mensaje). Apagado: `close_all` → `Sampler::shutdown` (los receptores ven `Closed`) → `StreamHub::join`.
 - **Planificado** (PHASE0 §8): un hilo escritor de SQLite con lotes. Lectores de historial en `spawn_blocking`. Configuración en caliente con `watch` y apagado ordenado con `CancellationToken`.
 
 ## Seguridad

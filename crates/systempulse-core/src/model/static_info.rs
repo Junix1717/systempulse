@@ -27,4 +27,8 @@ pub struct StaticInfo {
     pub os_version: Option<String>,
     pub hostname: Option<String>,
     pub total_memory_bytes: u64,
+    /// Momento del arranque de Windows, en milisegundos Unix UTC (con precisión
+    /// de segundos). La UI calcula el tiempo encendido (*uptime*) restándolo de
+    /// la hora actual. `None` si no se pudo leer.
+    pub boot_time_ms: Option<u64>,
 }

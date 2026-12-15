@@ -1,15 +1,21 @@
 <main class="placeholder">
   <h1>SystemPulse</h1>
-  <p>Angular + Tauri 2 · Fase 1</p>
+  <p>Angular + Tauri 2 · Fase 3</p>
 
   <section class="probe" aria-label="Comunicación con el backend">
     @if (probe.error(); as error) {
       <p class="probe__error" data-testid="probe-error">Backend no disponible: {{ error }}</p>
     } @else {
-      <p data-testid="probe-pong">{{ probe.pong() ?? 'Conectando con el backend…' }}</p>
+      <p data-testid="probe-cpu-model">
+        {{ probe.staticInfo()?.cpuModel ?? 'Conectando con el backend…' }}
+      </p>
       <p>
-        Heartbeat:
-        <output data-testid="probe-tick">{{ probe.tick() ?? '—' }}</output>
+        CPU:
+        <output data-testid="probe-cpu">{{ cpuText() }}</output>
+        · snapshots:
+        <output data-testid="probe-received">{{ probe.received() }}</output>
+        · stream:
+        <output data-testid="probe-stream-id">{{ probe.streamId() ?? '—' }}</output>
       </p>
     }
   </section>

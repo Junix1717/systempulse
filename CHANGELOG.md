@@ -18,6 +18,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 - Motor de muestreo (sampler): un hilo dedicado que produce un snapshot por segundo con plazos fijos (el retraso no se acumula), lo publica a varios receptores y guarda los últimos 5 minutos para que las vistas no arranquen vacías. Frecuencias y retención por defecto acordadas en el ADR 0006 (tarea 2.8).
 - Suscripciones por tema: la lista de procesos solo se recolecta mientras alguna vista la pide.
 - Respaldo del uso total de CPU: si PDH no da un valor válido (pasa con batería), el uso sale de `GetSystemTimes`, y el campo nuevo `totalSource` indica la fuente. `cpu_probe` muestra la fuente de cada muestra, admite un intervalo y resume al final (tarea 3.10).
+- Puente de telemetría con la ventana: el backend arranca el motor de muestreo con la app y envía un snapshot por segundo a cada suscripción (push, sin polling), con procesos solo si se piden; comandos `get_static_info`, `get_recent`, `subscribe`, `unsubscribe` y `get_process_detail`; los streams se cierran al recargar la página y la app se apaga en orden. `StaticInfo` incluye la hora de arranque de Windows (`bootTimeMs`) para el tiempo encendido. Sustituye a `ping` y al heartbeat de prueba; script `verify-stream.mjs` (tarea 3.11).
 - Benchmark de un ciclo de muestreo con `criterion` (tarea 2.10). Pruebas manuales del cierre de la Fase 2: ejemplo `disk_watch` (pendrive USB) y script `locale-check.ps1` (PDH con Windows en español).
 - Contrato de los recolectores en `systempulse-core`: `trait Collector`, `SampleContext`, errores tipados `CollectError` (con `thiserror`) y `rate_per_sec` para convertir contadores en tasas; el CI genera la documentación de la API con `cargo doc` sin avisos (tarea 2.2).
 - Modelos de dominio del MVP (`Snapshot`, CPU, memoria, discos, red, procesos e información estática) en `systempulse-core`, con tipos TypeScript generados por `ts-rs` en `src/app/core/generated`; el CI falla si están desactualizados (tarea 2.1).
@@ -28,7 +29,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 - Herramientas de calidad: rustfmt, clippy con lints estrictos (`unsafe` y `println!` prohibidos), cargo-deny, ESLint, Prettier y Vitest (tarea 1.5).
 - CI en GitHub Actions sobre `windows-latest`, con las actions fijadas por SHA (tarea 1.6, [#1](https://github.com/Junix1717/systempulse/pull/1)).
 - Script de comprobación del entorno de desarrollo `docs/setup-check.ps1` (tarea 1.1).
-- Scripts de verificación de la ventana real por CDP en `scripts/` (heartbeat y CSP).
+- Scripts de verificación de la ventana real por CDP en `scripts/` (streams y CSP).
 - Objetivos de consumo ([ADR 0005](docs/adr/0005-objetivos-de-consumo.md)) y script `scripts/measure-consumption.ps1` para medir el backend y WebView2 por separado; línea base de la app vacía en `docs/TESTING.md` (tarea 1.10).
 - Documentación: README, CHANGELOG, REQUIREMENTS, ARCHITECTURE, ROADMAP, DATABASE, TESTING y ADR 0001–0005.
 - Licencia dual MIT OR Apache-2.0 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)).

@@ -36,10 +36,6 @@ npm run build
 | `data_dir_is_inside_local_app_data`, `data_dir_is_none_without_local_app_data`, `logs_dir_is_inside_data_dir` | `crates/systempulse-core/src/paths.rs` | Las rutas salen de `LOCALAPPDATA`; sin la variable (o vacía) se devuelve `None`, no una ruta relativa |
 | `writes_events_to_a_daily_log_file` | `src-tauri/src/logging.rs` | El appender crea la carpeta y el archivo `systempulse.AAAA-MM-DD.log`, con el mensaje y sus campos y sin códigos ANSI |
 | `default_filter_keeps_own_events_and_drops_noisy_dependencies`, `env_filter_overrides_the_default`, `invalid_env_filter_falls_back_to_default` | ídem | Filtro de niveles por defecto y con `SYSTEMPULSE_LOG` (válido e inválido) |
-| `ping_includes_core_version` | `src-tauri/src/commands/system.rs` | `ping` incluye la versión del núcleo |
-| `ticker_emits_consecutive_values_and_stops_when_emit_fails` | ídem | El ticker emite 0, 1, 2… y se detiene cuando el envío falla |
-| `ticker_does_not_accumulate_delay` | ídem | La temporización por deadline no acumula retraso (~240 ms frente a ~400 ms si lo acumulara) |
-| `starting_a_new_ticker_stops_the_previous_one` | ídem | Un heartbeat nuevo detiene al anterior (evita la fuga de hilos) |
 | `snapshot_serializes_with_camel_case_keys`, `unavailable_values_are_null_not_zero_or_missing` (incluye `nominalFreqMhz` y `effectiveFreqMhz`), `disk_kind_serializes_as_lowercase_string`, `large_byte_counts_survive_as_exact_json_numbers` | `crates/systempulse-core/src/model/mod.rs` | El JSON que recibe el frontend: claves en `camelCase`, `None` como `null` (ni 0 ni campo omitido), `DiskKind` en minúsculas, `u64` como número exacto |
 | `export_bindings_*` (8, generadas por ts-rs) | `crates/systempulse-core/src/model/` | Escriben los tipos TS en `src/app/core/generated` |
 | `computes_bytes_per_second_from_the_real_elapsed_time`, `unchanged_counter_is_zero_not_none`, `first_reading_has_no_rate`, `counter_going_backwards_has_no_rate`, `zero_elapsed_time_has_no_rate`, `current_reading_before_previous_has_no_rate` | `crates/systempulse-core/src/collect/rate.rs` | `rate_per_sec`: tasa con el tiempo real; sin tráfico es 0 (dato), no `None`; casos sin dato: primera lectura, contador que retrocede, tiempo cero |
@@ -69,6 +65,9 @@ npm run build
 | `publishes_snapshots_to_subscribers_in_order`, `the_ring_keeps_the_last_snapshots`, `failed_cycles_are_counted_and_skipped`, `slow_cycles_skip_missed_deadlines_instead_of_bursting`, `deadlines_do_not_drift`, `shutdown_returns_promptly_even_with_a_long_interval`, `a_failing_source_is_reported_by_spawn`, `a_panicking_source_is_reported_by_spawn`, `dropping_the_sampler_stops_the_thread` | `crates/systempulse-core/src/engine/sampler.rs` | Con una fuente **simulada** (solo en `#[cfg(test)]`) e intervalos de 5–50 ms: orden de publicación, ring, ciclos fallidos, plazos saltados sin ráfagas, retraso que no crece, apagado inmediato y errores de arranque. Sin fallos en 30 ejecuciones seguidas y 10 con el equipo al 100 % de CPU |
 | `the_sampler_publishes_real_snapshots_on_schedule` | `crates/systempulse-core/tests/sampler.rs` (integración) | Recolectores **reales** a 500 ms: 5 snapshots con CPU, memoria y discos, en orden y a tiempo; ring lleno; ningún ciclo fallido |
 | `without_topic_subscribers_processes_are_not_collected`, `a_topic_subscription_turns_processes_on_and_dropping_it_off`, `processes_stay_on_while_any_subscription_remains`, `the_ring_never_keeps_processes`, `a_subscription_outliving_the_sampler_is_harmless` | `crates/systempulse-core/src/engine/sampler.rs` (unitarias, fuente simulada) | Tarea 2.9: sin suscriptores la fuente no recolecta procesos (contador propio y `process_samples` a 0); la suscripción los activa y soltarla los desactiva; con dos, siguen hasta soltar la última; el ring nunca guarda procesos. Sin fallos en 20 ejecuciones seguidas |
+| `every_open_stream_receives_snapshots`, `only_streams_that_asked_for_processes_get_them`, `closing_a_stream_stops_delivery_and_releases_its_topic`, `a_sink_without_receiver_closes_its_stream`, `close_all_closes_every_stream`, `ids_are_unique`, `the_hub_thread_ends_after_the_sampler_shuts_down` | `crates/systempulse-core/src/engine/stream.rs` | **Criterio de la 3.11** con fuente y sink **falsos**: cada stream recibe; los procesos solo llegan a quien los pidió; al cerrar deja de recibir y la suscripción al tema se suelta en ese momento; un sink sin receptor cierra su stream; el hilo de reparto termina tras apagar el sampler aunque haya un stream con procesos |
+| `receivers_see_the_shutdown_even_with_a_live_topic_subscription` | `crates/systempulse-core/src/engine/sampler.rs` | Con una `TopicSubscription` viva, los receptores reciben `Closed` al apagar el sampler (antes se habrían quedado esperando para siempre) |
+| `a_processes_stream_turns_collection_on_and_closing_it_turns_it_off` | `crates/systempulse-core/tests/stream.rs` (integración) | **Criterio de la 3.11** con los recolectores reales a 500 ms: el stream con procesos recibe listas de más de 10; el de sistema nunca; al cerrarlo, `process_samples` deja de crecer |
 | `processes_are_collected_only_while_subscribed` | `crates/systempulse-core/tests/sampler.rs` (integración) | **Criterio de la 2.9** con los recolectores reales a 500 ms: sin suscriptores, `process_samples` = 0; con uno, llega la lista (> 10 procesos, con % de CPU, sin PID 0) desde el segundo ciclo; al soltarla, el contador deja de crecer |
 
 **Tipos generados actualizados (CI):** después de `cargo test`, el job `rust` comprueba con `git status --porcelain -- src/app/core/generated` que no haya cambios ni archivos nuevos. Si un struct cambia y nadie regenera los tipos, el CI falla. En local: `cargo test` y commitear los `.ts` que cambien.
@@ -90,7 +89,7 @@ Las pruebas unitarias no ejecutan WebView2. Para comprobar la app de verdad, se 
 
 | Script | Qué verifica | Dónde usarlo |
 | --- | --- | --- |
-| `scripts/verify-heartbeat.mjs <puerto> [--reloads N]` | `ping` responde; el contador avanza unos 3 en 3 s; sigue funcionando tras N recargas; no hay errores en consola | `tauri dev` y build embebido |
+| `scripts/verify-stream.mjs <puerto> [--reloads N]` | `get_static_info` responde; llegan unos 3 snapshots reales en 3 s; tras cada una de N recargas, el stream anterior ya está cerrado (`unsubscribe` de su id da `false`) y solo queda el nuevo; no hay errores en consola | `tauri dev` y build embebido |
 | `scripts/measure-consumption.ps1` | Consumo de CPU y RAM del backend y de WebView2 por separado (ver «Mediciones de consumo») | Build de release |
 | `scripts/check-csp.mjs <puerto>` | Tauri envía la cabecera CSP; un `<script>` en línea queda bloqueado; Angular carga | **Solo con el build embebido** (en dev la CSP no se aplica) |
 
@@ -106,14 +105,15 @@ $app = Start-Process -FilePath target\debug\systempulse.exe -PassThru
 
 # 3. Verificar
 node scripts/check-csp.mjs 9222
-node scripts/verify-heartbeat.mjs 9222 --reloads 3
+node scripts/verify-stream.mjs 9222 --reloads 3
 (Get-Process -Id $app.Id).Threads.Count   # debe mantenerse estable entre recargas
 
 # 4. Cerrar de forma ordenada (como el botón de cerrar), para que se escriba el
 #    último log. Stop-Process mata el proceso sin pasar por RunEvent::Exit.
 $app.CloseMainWindow(); $app.WaitForExit(10000)
 
-# 5. Revisar el log: debe tener "SystemPulse starting" y "SystemPulse exiting"
+# 5. Revisar el log: "SystemPulse starting", un "stream abierto" y un "streams cerrados"
+#    por recarga, "telemetría detenida en orden" y "SystemPulse exiting"
 Get-Content "$env:LOCALAPPDATA\SystemPulse\logs\systempulse.*.log" -Tail 20
 ```
 
@@ -132,6 +132,7 @@ Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con
 | --- | --- | --- |
 | 2026-12-13 | 1.4 | `tauri dev` y build embebido: Angular renderiza, sin errores; RSS del proceso Rust ~30 MB. CSP activa (inline bloqueado) |
 | 2026-12-13 | 1.8 | Build embebido: se crea `systempulse.2026-12-13.log` al arrancar; registra arranque, `ping`, relevo de heartbeat tras recargar (`generation=1` se detiene al arrancar la 2) y `exiting` al cerrar con `CloseMainWindow` (salida con código 0) |
+| 2026-12-14 | 3.11 | Build embebido con CDP: CSP activa (inline bloqueado); `verify-stream.mjs --reloads 3` correcto: 3 snapshots en 3 s en cada página, ids 1→4, cada stream anterior ya cerrado tras recargar, el actual se cierra una vez; 26 hilos antes y después de las recargas; sin errores de consola. Log: un `stream abierto` y un `streams cerrados count=1` por recarga; al cerrar con `CloseMainWindow`, `sampler detenido`, `hilo de reparto de snapshots detenido`, `telemetría detenida en orden streams=0 cycles=20 failed=0` y `SystemPulse exiting` (código 0) |
 | 2026-12-13 | 1.7 | `ping` OK; contador +3 en 3,0 s (dev y embebido); tras 3 recargas, hilos estables (12 en dev). Antes de la corrección: +1 hilo por recarga |
 
 ## Comparación con el Administrador de tareas

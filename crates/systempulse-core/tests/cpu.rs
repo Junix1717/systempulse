@@ -119,4 +119,14 @@ fn static_info_describes_this_machine() {
     assert!(os.starts_with("Windows"), "{os}");
     assert!(info.hostname.is_some_and(|name| !name.is_empty()));
     assert!(info.total_memory_bytes > 0);
+
+    // El arranque está en el pasado, y el equipo lleva encendido menos de un año.
+    let boot = info.boot_time_ms.expect("hora de arranque");
+    let now = systempulse_core::collect::SampleContext::now().ts_ms;
+    assert!(boot < now, "{boot} >= {now}");
+    assert!(
+        now - boot < 365 * 24 * 3_600_000,
+        "uptime de {} ms",
+        now - boot
+    );
 }

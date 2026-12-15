@@ -48,6 +48,10 @@ pub fn static_info() -> Result<StaticInfo, CollectError> {
         os_version: os_version(),
         hostname: field("nombre del equipo", System::host_name()),
         total_memory_bytes: system.total_memory(),
+        // sysinfo da segundos Unix; 0 significaría que no lo sabe.
+        boot_time_ms: field("hora de arranque", System::boot_time())
+            .filter(|&secs| secs > 0)
+            .and_then(|secs| secs.checked_mul(1000)),
     })
 }
 

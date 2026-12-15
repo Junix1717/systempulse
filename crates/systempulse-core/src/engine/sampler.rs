@@ -81,10 +81,14 @@ fn nanos(duration: Duration) -> u64 {
     u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
 }
 
-/// Lo que comparten el hilo del sampler y su [`Sampler`].
+/// Lo que comparten el hilo del sampler, su [`Sampler`] y las
+/// [`TopicSubscription`].
+///
+/// El emisor del broadcast **no** está aquí: las suscripciones a temas pueden
+/// sobrevivir al sampler, y si guardaran el emisor el canal no se cerraría
+/// nunca y los receptores no se enterarían del apagado.
 #[derive(Debug)]
 struct Shared {
-    sender: broadcast::Sender<Arc<Snapshot>>,
     ring: Mutex<Ring<Snapshot>>,
     stats: SharedStats,
     /// Suscriptores de cada tema opcional.
@@ -140,6 +144,9 @@ impl Drop for TopicSubscription {
 #[derive(Debug)]
 pub struct Sampler {
     shared: Arc<Shared>,
+    /// Emisor para crear receptores. El hilo tiene otro; al apagarse el sampler
+    /// se sueltan los dos y los receptores reciben `Closed`.
+    sender: broadcast::Sender<Arc<Snapshot>>,
     /// Soltarlo despierta al hilo y lo hace terminar.
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
@@ -172,7 +179,6 @@ impl Sampler {
         assert!(!config.interval.is_zero(), "el intervalo no puede ser cero");
         let (sender, _) = broadcast::channel(config.channel_capacity.max(1));
         let shared = Arc::new(Shared {
-            sender,
             ring: Mutex::new(Ring::new(config.ring_capacity)),
             stats: SharedStats::default(),
             processes_subscribers: AtomicUsize::new(0),
@@ -181,6 +187,7 @@ impl Sampler {
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<(), CollectError>>(1);
 
         let thread_shared = Arc::clone(&shared);
+        let thread_sender = sender.clone();
         let thread = thread::Builder::new()
             .name("systempulse-sampler".to_owned())
             .spawn(move || {
@@ -194,7 +201,13 @@ impl Sampler {
                         return;
                     }
                 };
-                run(source, config.interval, &stop_rx, &thread_shared);
+                run(
+                    source,
+                    config.interval,
+                    &stop_rx,
+                    &thread_shared,
+                    &thread_sender,
+                );
             })
             .map_err(|err| CollectError::Unavailable {
                 what: "hilo del sampler",
@@ -209,6 +222,7 @@ impl Sampler {
                 );
                 Ok(Self {
                     shared,
+                    sender,
                     stop: Some(stop_tx),
                     thread: Some(thread),
                 })
@@ -234,7 +248,7 @@ impl Sampler {
     /// `Lagged` y salta a los más recientes: para la UI solo importa el último.
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<Snapshot>> {
-        self.shared.sender.subscribe()
+        self.sender.subscribe()
     }
 
     /// Pide que se recolecte `topic` mientras la suscripción devuelta exista.
@@ -308,8 +322,13 @@ impl Drop for Sampler {
 }
 
 /// Bucle del hilo: espera al plazo, recolecta, publica.
-fn run<C>(mut source: C, interval: Duration, stop: &mpsc::Receiver<()>, shared: &Shared)
-where
+fn run<C>(
+    mut source: C,
+    interval: Duration,
+    stop: &mpsc::Receiver<()>,
+    shared: &Shared,
+    sender: &broadcast::Sender<Arc<Snapshot>>,
+) where
     C: Collector<Output = Snapshot>,
 {
     let t0 = Instant::now();
@@ -365,7 +384,7 @@ where
                     .push(for_ring);
                 shared.stats.cycles.fetch_add(1, Ordering::Relaxed);
                 // Sin receptores, `send` falla: no es un error, nadie escucha aún.
-                let _ = shared.sender.send(snapshot);
+                let _ = sender.send(snapshot);
             }
             Err(err) => {
                 shared.stats.failed.fetch_add(1, Ordering::Relaxed);
@@ -379,9 +398,10 @@ where
     info!("sampler detenido");
 }
 
-/// Copia sin la lista de procesos, para el ring buffer: 300 listas de ~300
-/// procesos ocuparían varios MB para algo que ninguna vista precarga.
-fn without_processes(snapshot: &Snapshot) -> Snapshot {
+/// Copia sin la lista de procesos: para el ring buffer (300 listas de ~300
+/// procesos ocuparían varios MB para algo que ninguna vista precarga) y para
+/// los streams que no pidieron procesos.
+pub(super) fn without_processes(snapshot: &Snapshot) -> Snapshot {
     Snapshot {
         ts_ms: snapshot.ts_ms,
         cpu: snapshot.cpu.clone(),
@@ -580,6 +600,32 @@ mod tests {
         let sampler = Sampler::spawn(config(10, 10), make).unwrap();
         let subscription = sampler.subscribe_topic(Topic::Processes);
         sampler.shutdown();
+        drop(subscription);
+    }
+
+    #[test]
+    fn receivers_see_the_shutdown_even_with_a_live_topic_subscription() {
+        // Si el emisor viviera en `Shared`, la suscripción lo mantendría vivo y
+        // `blocking_recv` se quedaría esperando para siempre (tarea 3.11).
+        let (_, _, make) = fake_counting(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(10, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+        let subscription = sampler.subscribe_topic(Topic::Processes);
+        sampler.shutdown();
+        let closed = std::thread::spawn(move || {
+            loop {
+                match rx.blocking_recv() {
+                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => return true,
+                }
+            }
+        });
+        let limit = Instant::now() + Duration::from_secs(2);
+        while !closed.is_finished() && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(closed.is_finished(), "el receptor no vio el cierre");
+        assert!(closed.join().unwrap());
         drop(subscription);
     }
 
