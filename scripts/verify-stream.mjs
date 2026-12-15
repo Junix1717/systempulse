@@ -1,9 +1,12 @@
-// Verifica en la ventana real el puente de telemetría (tarea 3.11):
+// Verifica en la ventana real el puente de telemetría (tareas 3.11 y 3.3):
 // - `get_static_info` responde (modelo de CPU en la página);
 // - llegan snapshots reales por el Channel a ~1 Hz (unos 3 en 3 s), con datos;
 // - con --reloads N, recarga la página N veces y comprueba después de cada una
 //   que el stream de la página anterior ya está cerrado (`unsubscribe` de su
-//   id devuelve false) y que solo queda uno activo: el de la página nueva.
+//   id devuelve false) y que solo queda uno activo: el de la página nueva;
+//   además, que el historial se precarga (más muestras que snapshots recibidos);
+// - la vista Procesos abre su propio stream, recibe la lista y lo cierra al
+//   salir, también si se entra y se sale varias veces sin esperar.
 //
 // Uso: node scripts/verify-stream.mjs <puerto> [--reloads N]
 // Sale con código 0 si todo es correcto. Ver docs/TESTING.md.
@@ -24,6 +27,7 @@ const read = async () =>
       cpuModel: ${text('probe-cpu-model')},
       cpu: ${text('probe-cpu')},
       received: ${text('probe-received')},
+      samples: ${text('probe-samples')},
       streamId: ${text('probe-stream-id')},
       error: ${text('probe-error')},
     })`),
@@ -63,9 +67,44 @@ for (let i = 0; i < reloads; i++) {
   // El stream de la página anterior debe estar cerrado ya: si no, se acumularían
   // uno por recarga (Channel::send sigue dando Ok sin receptor).
   result.previousStillOpen = await unsubscribe(previousId);
-  result.ok &&= result.streamId !== previousId && result.previousStillOpen === false;
+  result.preloaded = Number(result.samples) > Number(result.received);
+  result.ok &&=
+    result.streamId !== previousId && result.previousStillOpen === false && result.preloaded;
   results.push(result);
 }
+
+// Vista Procesos: su stream vive lo mismo que la vista.
+const goTo = (path) =>
+  cdp.evaluate(`document.querySelector('.sidebar__link[href="${path}"]').click()`);
+const processCount = async () => Number(await cdp.evaluate(text('processes-count')));
+
+await goTo('/processes');
+for (let i = 0; i < 20 && !((await processCount()) > 0); i++) await sleep(500);
+const processes = {
+  count: await processCount(),
+  streamId: await cdp.evaluate(text('processes-stream-id')),
+};
+await goTo('/overview');
+await sleep(500);
+processes.stillOpenAfterLeaving = await unsubscribe(processes.streamId);
+
+// Entrar y salir sin esperar a que el backend responda.
+const rapidVisits = 5;
+for (let i = 0; i < rapidVisits; i++) {
+  await goTo('/processes');
+  await goTo('/overview');
+}
+await sleep(1000);
+processes.leaked = [];
+for (let i = 1; i <= rapidVisits; i++) {
+  const id = Number(processes.streamId) + i;
+  if (await unsubscribe(id)) processes.leaked.push(id);
+}
+processes.ok =
+  processes.count > 0 &&
+  /^\d+$/.test(processes.streamId ?? '') &&
+  processes.stillOpenAfterLeaving === false &&
+  processes.leaked.length === 0;
 
 // El stream actual sí está abierto: cerrarlo devuelve true, y la segunda vez false.
 const current = results.at(-1).streamId;
@@ -74,12 +113,13 @@ const currentClosedTwice = await unsubscribe(current);
 
 const ok =
   results.every((r) => r.ok) &&
+  processes.ok &&
   currentOpen === true &&
   currentClosedTwice === false &&
   cdp.consoleErrors.length === 0;
 console.log(
   JSON.stringify(
-    { results, currentOpen, currentClosedTwice, consoleErrors: cdp.consoleErrors, ok },
+    { results, processes, currentOpen, currentClosedTwice, consoleErrors: cdp.consoleErrors, ok },
     null,
     2,
   ),

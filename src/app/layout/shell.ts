@@ -2,6 +2,8 @@ import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
+import { StaticInfoStore } from '../core/stores/static-info.store';
+import { TelemetryStore } from '../core/stores/telemetry.store';
 import { Icon } from '../shared/icons/icon';
 import { SECTIONS, Section, sectionForShortcut } from './sections';
 
@@ -14,6 +16,7 @@ const NARROW_QUERY = '(max-width: 1099px)';
  *
  * - La barra se pliega a iconos con su botón, y sola en ventanas estrechas.
  * - `Ctrl+1…7` abre las secciones del MVP.
+ * - Abre la suscripción de telemetría, única para toda la app (tarea 3.3).
  */
 @Component({
   selector: 'sp-shell',
@@ -36,6 +39,9 @@ export class Shell {
   protected readonly collapsed = computed(() => this.userCollapsed() ?? this.narrow());
 
   constructor() {
+    void inject(StaticInfoStore).load();
+    void inject(TelemetryStore).start();
+
     // Al cruzar el umbral de ancho manda otra vez el ancho, no la última elección.
     const onChange = (event: MediaQueryListEvent) => {
       this.narrow.set(event.matches);

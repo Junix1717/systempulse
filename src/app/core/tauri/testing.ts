@@ -16,9 +16,9 @@ export const TEST_STATIC_INFO: StaticInfo = {
   bootTimeMs: 0,
 };
 
-export function testSnapshot(totalPct: number | null): Snapshot {
+export function testSnapshot(totalPct: number | null, tsMs = 0): Snapshot {
   return {
-    tsMs: 0,
+    tsMs,
     cpu: {
       totalPct,
       totalSource: totalPct == null ? null : 'pdh',
