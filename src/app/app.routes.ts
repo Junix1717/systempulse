@@ -28,9 +28,9 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'overview' },
       {
-        // Provisional: la sonda del puente hasta la vista Overview de la 3.5.
         path: 'overview',
-        loadComponent: () => import('./features/probe/probe-page').then((m) => m.ProbePage),
+        loadComponent: () =>
+          import('./features/overview/overview-page').then((m) => m.OverviewPage),
       },
       {
         path: 'cpu',

@@ -21,8 +21,8 @@ _Actualizado: 2026-12-15._
 | 3.1 Sistema de diseño | ✅ | PR #21 (`d75f093`) |
 | 3.2 Shell | ✅ | PR #22 (`63e3590`) |
 | 3.3 `TelemetryService` + stores | ✅ | PR #23 (`569db8a`) |
-| 3.4 Componentes compartidos | ✅ | rama `feat/shared-components` (PR pendiente) |
-| 3.5 Overview + consumo exigido | ⏳ | |
+| 3.4 Componentes compartidos | ✅ | PR #24 (`ea8a407`) |
+| 3.5 Overview + consumo exigido | ✅ | rama `feat/overview` (PR pendiente) |
 | 3.6 Vistas CPU, Memoria, Almacenamiento y Red | ⏳ | |
 | 3.7 Vista Procesos | ⏳ | |
 | 3.8 Pausa con la ventana oculta | ⏳ | |
@@ -187,6 +187,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 
 - **Componentes compartidos (3.4):** en `shared/components/` (`sp-metric-card`, `sp-sparkline`, `sp-gauge`, `sp-core-grid`, `sp-unavailable`) y formatos en `shared/pipes/`. Toda métrica en pantalla pasa por `format.ts`: las funciones devuelven `null` sin dato y los pipes, «—». `formatBits` recibe **bytes/s** y `formatFrequency`, MHz (las unidades del backend). `sp-core-grid` recibe el número de procesadores aparte, porque `perCorePct` puede llegar vacío, y solo rotula P/E si hay bases distintas.
 - **Gráficos y tabla (3.4):** `echarts` solo se importa en `shared/components/echarts.ts` (token `CHART_INIT`, que las pruebas sustituyen porque jsdom no tiene canvas) y `sp-chart` recibe arrays ya leídos de las series. Su eje Y sale de un `ChartScale` (`PERCENT_SCALE`, `rateScale()`, `BITS_SCALE`; los dos últimos reciben **bytes/s**), que redondea en la unidad mostrada. No usar un `formatter` de tooltip con HTML propio: los nombres de redes y volúmenes los pone el usuario. `sp-data-table` selecciona por `rowId`, no por posición; su alto de fila (`ROW_HEIGHT`, 32 px) debe coincidir con `--sp-row-height`.
+- **Vista general (3.5):** no abre suscripciones, lee la del shell. Los totales de disco y red (`diskTotals`, `networkTotals` en `telemetry.store.ts`) suman solo los valores conocidos y son `null` si no hay ninguno. El shell expone `data-stream-id`, `data-received` y `data-samples` para los scripts de verificación. El consumo se mide con la ventana a la vista (`measure-consumption.ps1 -KeepOnTop`): el script rechaza las tandas en que quedó tapada.
 
 ### Dependencias
 
@@ -220,7 +221,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
 - `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
-- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs`, `scripts/verify-shell.mjs` (navegación, atajos con teclado real y ventana mínima) y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
+- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs`, `scripts/verify-shell.mjs` (navegación, atajos con teclado real y ventana mínima), `scripts/verify-overview.mjs` (valores del DOM frente al backend) y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
 
 ## Particularidades del entorno (Windows 11 + PowerShell 5.1)
 
@@ -257,7 +258,7 @@ Problemas que ya ocurrieron y cómo evitarlos:
 
 - Backend: < 1 % CPU promedio a 1 Hz y < 40 MB RSS.
 - App completa con UI visible en Overview a 1 Hz: < 3 % CPU.
-- Se **exigen** en las tareas 3.5 y 4.8. La línea base de la 1.10 solo se registra.
+- Se **exigen** en las tareas 3.5 y 4.8. La línea base de la 1.10 solo se registra. **Cumplidos en la 3.5** (2026-12-15): app 0,15 % de CPU, backend 0,04 % y 36,9 MB, WebView2 163,7 MB. El working set del backend es el margen más justo: una tanda suelta llegó a 40,7 MB.
 - WebView2: < 250 MB de **memoria privada** con la UI completa (fijado el 2026-12-13 con la línea base de 142,6 MB). Se mide la privada y no el working set porque este incluye DLL de Edge compartidas y varía con el resto del sistema.
 - Método (ADR 0005): build de **release**; CPU normalizada entre los procesadores lógicos, como el Administrador de tareas; RAM = working set (y private bytes); backend = `systempulse.exe`, ventana = sus `msedgewebview2.exe` descendientes; mediana de varias tandas con `scripts/measure-consumption.ps1`. Portátil enchufado y mismo plan/modo de energía, anotados en `docs/TESTING.md`.
 

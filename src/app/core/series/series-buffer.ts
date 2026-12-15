@@ -45,6 +45,12 @@ export class SeriesBuffer {
     return Array.from({ length: this.count }, (_, i) => this.at(i));
   }
 
+  /** Copia de los últimos `count` valores, o de los que haya. */
+  tail(count: number): (number | null)[] {
+    const start = Math.max(0, this.count - count);
+    return Array.from({ length: this.count - start }, (_, i) => this.at(start + i));
+  }
+
   /** `true` si no queda ningún valor, solo huecos. */
   isAllGaps(): boolean {
     for (let i = 0; i < this.count; i++) if (this.at(i) !== null) return false;
