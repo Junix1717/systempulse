@@ -3,7 +3,8 @@
   display: grid;
   place-content: center;
   gap: var(--sp-space-2);
-  min-height: 100vh;
+  min-height: 100%;
+  padding: var(--sp-space-5);
   text-align: center;
 }
 

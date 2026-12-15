@@ -1,0 +1,53 @@
+<nav
+  class="sidebar"
+  id="sp-sidebar"
+  [class.sidebar--collapsed]="collapsed()"
+  aria-label="Secciones"
+>
+  <div class="sidebar__header">
+    @if (!collapsed()) {
+      <span class="sidebar__brand">SystemPulse</span>
+    }
+    <button
+      type="button"
+      class="sidebar__toggle"
+      data-testid="sidebar-toggle"
+      aria-controls="sp-sidebar"
+      [attr.aria-expanded]="!collapsed()"
+      [attr.aria-label]="collapsed() ? 'Expandir la barra lateral' : 'Plegar la barra lateral'"
+      [title]="collapsed() ? 'Expandir la barra lateral' : 'Plegar la barra lateral'"
+      (click)="toggle()"
+    >
+      <sp-icon [name]="collapsed() ? 'expand' : 'collapse'" />
+    </button>
+  </div>
+
+  <ul class="sidebar__list">
+    @for (section of sections; track section.path) {
+      <li>
+        <a
+          class="sidebar__link"
+          [class.sidebar__link--soon]="section.comingIn"
+          [routerLink]="['/', section.path]"
+          routerLinkActive="sidebar__link--active"
+          ariaCurrentWhenActive="page"
+          [title]="hint(section)"
+          [attr.data-testid]="'nav-' + section.path"
+          [attr.aria-label]="collapsed() ? hint(section) : null"
+        >
+          <sp-icon [name]="section.icon" />
+          @if (!collapsed()) {
+            <span class="sidebar__label">{{ section.label }}</span>
+            @if (section.comingIn) {
+              <span class="sp-badge">Próximamente</span>
+            }
+          }
+        </a>
+      </li>
+    }
+  </ul>
+</nav>
+
+<main class="content">
+  <router-outlet />
+</main>

@@ -67,13 +67,16 @@ Hexagonal ligera en tres capas:
 
 | Elemento | Archivo | Estado |
 | --- | --- | --- |
-| Componente raíz | `app/app.ts` | ✅ Crea `ThemeService` y muestra la ruta activa (el shell llega en la 3.2) |
-| Rutas: `''` → página de sonda (provisional, la sustituye Overview en la 3.5); `/dev/styleguide` solo en desarrollo (`canMatch: isDevMode`); ambas con carga diferida | `app/app.routes.ts`, `features/probe/`, `features/styleguide/` | ✅ Tarea 3.1 |
+| Componente raíz | `app/app.ts` | ✅ Crea `ThemeService` y muestra la ruta activa |
+| Rutas de la 3.1: `''` → página de sonda (desde la 3.2, `overview` dentro del shell); `/dev/styleguide` solo en desarrollo (`canMatch: isDevMode`); ambas con carga diferida | `app/app.routes.ts`, `features/probe/`, `features/styleguide/` | ✅ Tarea 3.1 |
 | Sistema de diseño: tokens `--sp-*` (mixins `light-theme`/`dark-theme`; sin `data-theme`, sigue a `prefers-color-scheme` para no destellar), reset con foco visible y `prefers-reduced-motion`, tipografía (`tabular-nums`) y primitivas (`sp-panel`, `sp-button`, `sp-table`, `sp-unavailable`…) | `src/styles/` | ✅ Tarea 3.1 |
 | `ThemeService` (signals `mode` y `resolved`; pone `data-theme` en `<html>`) y `setWindowTheme` (barra nativa) | `app/core/theme/`, `app/core/tauri/window-theme.ts` | ✅ Tarea 3.1 |
 | `BackendProbe` (signals: `staticInfo`, `snapshot`, `received`, `streamId`, `error`) | `app/core/tauri/backend-probe.ts` | ✅ Temporal (3.11); lo sustituirá `TelemetryService` (tarea 3.3) |
 | Tipos generados con `ts-rs` (uno por archivo: `Snapshot.ts`, `CpuMetrics.ts`…) | `app/core/generated/` | ✅ Tarea 2.1. Los escribe `cargo test`; el CI falla si están desactualizados. Fuera de ESLint y Prettier |
-| Shell, sidebar, vistas, componentes compartidos | `layout/`, `features/`, `shared/` | ⏳ Fase 3 |
+| Shell: barra lateral con las 11 secciones (`sections.ts`), plegable (botón y `matchMedia` < 1100 px), atajos `Ctrl+1…7` y `<router-outlet>` del contenido | `app/layout/` | ✅ Tarea 3.2 |
+| Rutas hijas del shell, cada una con carga diferida: `overview` (sonda provisional hasta la 3.5), `cpu`, `memory`, `storage`, `network`, `processes`, `settings` (provisionales con `PendingView`) y las 4 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
+| Iconos (`<sp-icon>`, trazados de Fluent UI System Icons, MIT) y `PendingView` | `app/shared/icons/`, `app/shared/components/` | ✅ Tarea 3.2 |
+| Vistas con datos, componentes compartidos de la 3.4 | `features/`, `shared/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend
 

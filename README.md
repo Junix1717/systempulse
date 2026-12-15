@@ -115,4 +115,6 @@ SystemPulse tiene **licencia dual**: puedes usarlo bajo cualquiera de estas dos 
 
 Es la convención habitual del ecosistema Rust. GitHub no reconoce automáticamente la licencia dual porque está repartida en dos archivos, pero es válida.
 
+Los iconos de la interfaz son de [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (Microsoft, MIT); su aviso de licencia está en [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 Salvo que se indique lo contrario, cualquier contribución que envíes para su inclusión en el proyecto, tal como se define en la licencia Apache-2.0, se licenciará de forma dual como arriba, sin términos ni condiciones adicionales.
