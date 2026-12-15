@@ -10,6 +10,8 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Componentes compartidos de la interfaz: tarjeta de métrica, minigráfico y anillo en SVG propio, cuadrícula de procesadores lógicos con etiqueta P/E y «—» con su motivo; formatos de tamaño, velocidad, bits/s, porcentaje, frecuencia y duración con las unidades del Administrador de tareas (tarea 3.4).
+- Gráfico de líneas sobre ECharts, con huecos visibles, eje redondeado en la unidad mostrada y colores del tema, y tabla virtualizada con orden y selección por teclado. Dependencias nuevas: `echarts` (Apache-2.0) y `@angular/cdk` (MIT) (tarea 3.4).
 - Telemetría en la interfaz: servicio único de acceso al backend, stores con signals y series de 5 minutos en buffers circulares, precargadas al abrir la ventana. Los procesos solo se recolectan mientras la vista Procesos está abierta (tarea 3.3).
 - Marco de la app: barra lateral con las 11 secciones (iconos de Fluent UI System Icons, MIT), plegable a iconos con su botón y sola en ventanas estrechas; las secciones fuera del MVP se marcan «Próximamente»; cada vista se carga aparte y `Ctrl+1…7` abre las del MVP (tarea 3.2).
 - Sistema de diseño: temas claro y oscuro con tokens CSS (colores por recurso, estados, tipografía del sistema con cifras de ancho fijo, espaciado compacto, foco visible y respeto de «reducir movimiento»), contraste WCAG AA comprobado en el CI (`npm run check:contrast`), tema que sigue a Windows o se fija a mano con la barra de título nativa sincronizada, y página de muestra `/dev/styleguide` solo en desarrollo (tarea 3.1).
