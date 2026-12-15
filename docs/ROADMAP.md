@@ -10,8 +10,8 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | --- | --- | --- |
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
 | 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas |
-| 2 — Motor de recopilación | MVP | ✅ 10 de 10 tareas; cerrada el 2026-12-14 tras las pruebas manuales |
-| 3 — Interfaz y tiempo real | MVP | ⏳ |
+| 2 — Motor de recopilación | MVP | ✅ 10 de 10 tareas; cerrada el 2026-12-14 tras las pruebas manuales ([PR #17](https://github.com/Junix1717/systempulse/pull/17), `889467e`) |
+| 3 — Interfaz y tiempo real | MVP | 🔄 plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md)) |
 | 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
 | 5a — Alertas y exportación | v0.2 | ⏳ |
 | 5b — GPU | v0.3 | ⏳ |
@@ -67,16 +67,21 @@ Cierre de la fase (2026-12-14, rama `docs/close-phase-2`), con detalle en [TESTI
 
 ## Fase 3 — Interfaz y tiempo real
 
+Plan, arquitectura del frontend y **criterios de aceptación** de esta fase: [PHASE3.md](PHASE3.md). Los ID 3.1–3.9 se conservan de PHASE0; 3.10–3.12 son nuevas. La tabla sigue el **orden de ejecución**.
+
 | ID | Tarea | Estado |
 | --- | --- | --- |
-| 3.1 | Sistema de diseño: tokens claro/oscuro, tipografía, barra de título | ⏳ |
+| 3.10 | Respaldo del uso total de CPU con `GetSystemTimes` (campo `totalSource`) | ⏳ |
+| 3.11 | Puente Tauri: sampler en el estado, streams cancelables (`engine::stream`) y comandos IPC | ⏳ |
+| 3.1 | Sistema de diseño: tokens claro/oscuro, tipografía, densidad, página de muestra (barra de título nativa, D8) | ⏳ |
 | 3.2 | Shell: sidebar con las 11 secciones, rutas lazy, atajos | ⏳ |
 | 3.3 | `TelemetryService` + stores con signals | ⏳ |
-| 3.4 | Componentes compartidos (metric-card, sparkline, chart, gauge, data-table) | ⏳ |
-| 3.5 | Vista Overview | ⏳ |
-| 3.6 | Vistas CPU, Memoria, Almacenamiento y Red | ⏳ |
+| 3.4 | Componentes compartidos (envoltorio de ECharts, sparkline, gauge, metric-card, data-table, pipes) | ⏳ |
+| 3.5 | Vista Overview + medición de consumo exigida (ADR 0005) | ⏳ |
+| 3.6 | Vistas CPU, Memoria, Almacenamiento y Red (dos PR) | ⏳ |
 | 3.7 | Vista Procesos con virtual scroll, búsqueda, orden y detalle | ⏳ |
 | 3.8 | Pausa al minimizar u ocultar la ventana | ⏳ |
+| 3.12 | Intervalo del sampler en caliente (`watch`) y `settings.json` | ⏳ |
 | 3.9 | Settings mínimos con aplicación en caliente | ⏳ |
 
 ## Fase 4 — Persistencia e historial
@@ -100,11 +105,9 @@ Detalladas a nivel de entregable en [PHASE0.md §12](PHASE0.md). Se desglosarán
 
 Resueltas en la Fase 2: D6 (frecuencias y retención, [ADR 0006](adr/0006-frecuencias-y-retencion.md), 2026-12-13).
 
+Resueltas al aprobar el plan de la Fase 3: D7 (envoltorio propio de ECharts), D8 (barra de título nativa en el MVP), D9 (interfaz en español) y D13 (unidades como el Administrador de tareas), en [ADR 0007](adr/0007-interfaz-fase-3.md) (2026-12-14).
+
 | Decisión | Se necesita en |
 | --- | --- |
-| D7 — Componente propio para ECharts frente a `ngx-echarts` | 3.4 |
-| D8 — Barra de título personalizada | 3.1 |
-| D9 — Idioma de la interfaz | 3.1–3.2 |
 | D11 — Inicio con Windows y modo bandeja | v0.3 |
 | D12 — Firma de código del instalador | Fase 7 |
-| D13 — Unidades por defecto | 3.9 |

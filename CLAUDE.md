@@ -1,6 +1,6 @@
 # CLAUDE.md — SystemPulse
 
-Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs/BRIEF.md](docs/BRIEF.md) (requisitos y metodología) y [docs/PHASE0.md](docs/PHASE0.md) (análisis técnico de la Fase 0). Si este archivo y esos documentos se contradicen, avisar al usuario antes de actuar.
+Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs/BRIEF.md](docs/BRIEF.md) (requisitos y metodología) y [docs/PHASE0.md](docs/PHASE0.md) (análisis técnico de la Fase 0); para la Fase 3, además, [docs/PHASE3.md](docs/PHASE3.md) (plan aprobado). Si este archivo y esos documentos se contradicen, avisar al usuario antes de actuar.
 
 ## Proyecto
 
@@ -12,27 +12,29 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 _Actualizado: 2026-12-14._
 
-**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; pruebas manuales de cierre superadas el 2026-12-14). **La Fase 3 no ha empezado: necesita la aprobación explícita del usuario.** Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; cierre con pruebas manuales en el PR #17, `889467e`). **Fase 3 en curso:** plan aprobado por el usuario el 2026-12-14 en [docs/PHASE3.md](docs/PHASE3.md) (tareas, arquitectura del frontend, diseño, tiempo real, criterios de aceptación, pruebas y riesgos), con las decisiones D7, D8, D9 y D13 en [ADR 0007](docs/adr/0007-interfaz-fase-3.md). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
-| Fase 2 — Tarea | Estado | Dónde |
+| Fase 3 — Tarea (en orden de ejecución) | Estado | Dónde |
 | --- | --- | --- |
-| 2.1 Modelos de dominio + tipos TS con `ts-rs` | ✅ | PR #7 (`a3b9021`) |
-| 2.2 Trait `Collector`, `SampleContext`, errores con `thiserror` | ✅ | PR #8 (`7a6371f`) |
-| 2.3 Recolector de CPU (sysinfo + PDH) | ✅ | PR #9 (`087acae`) |
-| 2.4 Recolector de memoria | ✅ | PR #10 (`de925c1`) |
-| 2.5 Recolector de discos | ✅ | PR #11 (`56abb05`) |
-| 2.6 Recolector de red | ✅ | PR #12 (`67e99d6`) |
-| 2.7 Recolector de procesos | ✅ | PR #13 (`610cf28`) |
-| 2.8 Sampler (deadline, broadcast, ring buffer) | ✅ | PR #14 (`e7db6da`) |
-| 2.9 Suscripciones por tema | ✅ | PR #15 (`7d3e061`) |
-| 2.10 Benchmark de un ciclo | ✅ | PR #16 (`42b2f76`) |
+| 3.10 Respaldo del uso de CPU con `GetSystemTimes` | ⏳ | |
+| 3.11 Puente Tauri (sampler, streams, comandos IPC) | ⏳ | |
+| 3.1 Sistema de diseño | ⏳ | |
+| 3.2 Shell | ⏳ | |
+| 3.3 `TelemetryService` + stores | ⏳ | |
+| 3.4 Componentes compartidos | ⏳ | |
+| 3.5 Overview + consumo exigido | ⏳ | |
+| 3.6 Vistas CPU, Memoria, Almacenamiento y Red | ⏳ | |
+| 3.7 Vista Procesos | ⏳ | |
+| 3.8 Pausa con la ventana oculta | ⏳ | |
+| 3.12 Intervalo en caliente + `settings.json` | ⏳ | |
+| 3.9 Settings | ⏳ | |
 
 **Al retomar, en este orden:**
 
 
 1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
-2. Con la aprobación del usuario, empezar la Fase 3 por su primera tarea ⏳ en ROADMAP (sustituir entonces esta tabla por la de la Fase 3). Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
-3. **Cierre de la Fase 2 (2026-12-14, rama `docs/close-phase-2`).** Las dos pruebas manuales están superadas y documentadas en `docs/TESTING.md` («Pruebas manuales del cierre de la Fase 2»): pendrive USB con `examples/disk_watch.rs` y PDH con Windows en es-MX (R9) con `scripts/locale-check.ps1`. Falta fusionar el PR de cierre (paso 1). Decisión abierta para el usuario: usar `GetSystemTimes` como respaldo del uso total de CPU cuando PDH no es válido con batería (ver Problemas conocidos).
+2. Seguir con la primera tarea ⏳ de la tabla, con los criterios de aceptación de `docs/PHASE3.md` §11. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
+3. En la Fase 3, cualquier cambio de IPC, CSP o ciclo de vida se verifica en la ventana real por CDP (ver Pruebas y calidad). El consumo se **exige** en la 3.5 antes de construir el resto de vistas.
 
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
 
@@ -170,7 +172,10 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 ### Frontend
 
 - Angular zoneless con signals; los gráficos llaman a `setOption` fuera de la detección de cambios y con `animation: false`.
-- Componente envoltorio propio para ECharts (no `ngx-echarts`), pendiente de confirmar (D7).
+- Componente envoltorio propio para ECharts (no `ngx-echarts`); sparklines y gauge en SVG propio, sin ECharts (D7, ADR 0007).
+- Barra de título **nativa** en el MVP, con el tema sincronizado (D8). Interfaz en **español**, con los textos agrupados por vista; sin i18n en el MVP (D9). Unidades por defecto como el Administrador de tareas: memoria y disco en binarias rotuladas «GB», red en bits/s (D13).
+- `null` se muestra como «—» con el motivo; en los gráficos, `connectNulls: false` (un hueco nunca es un 0). Las series viven en buffers circulares, no en arrays dentro de signals (PHASE3 §4).
+- Ningún componente importa `@tauri-apps/api`: solo `TelemetryService`. En las pruebas, `mockIPC` de `@tauri-apps/api/mocks`.
 - `@angular/cdk` para virtual scroll y overlays; **sin Angular Material** (aspecto propio de app de escritorio).
 - Pausar las actualizaciones a la UI cuando la ventana está minimizada u oculta.
 - Al abrir una vista, precargar desde el ring buffer para que los gráficos no arranquen vacíos.
@@ -234,7 +239,7 @@ Problemas que ya ocurrieron y cómo evitarlos:
 | npm 11 `allowScripts` | Bloquea los scripts de instalación de 4 paquetes y hace fallar `ng add` | No hacen falta; `npm install -D` + `ng generate <pkg>:ng-add` |
 | Licencia en GitHub | El detector no reconoce la licencia dual (dos archivos) | Válida igualmente; el README lo explica |
 | Crates duplicados (windows-sys, syn…) | Vienen del árbol de Tauri | `cargo deny` solo avisa |
-| Uso de CPU con batería | PDH `% Processor Time` no es válido en el 4–8 % de las lecturas (`PDH_CALC_NEGATIVE_DENOMINATOR`); enchufado, 0 de 300 (2026-12-14) | El recolector devuelve `null`; las pruebas toleran huecos aislados; la UI debe dibujar huecos. Posible respaldo con `GetSystemTimes`, pendiente de decidir |
+| Uso de CPU con batería | PDH `% Processor Time` no es válido en el 4–8 % de las lecturas (`PDH_CALC_NEGATIVE_DENOMINATOR`); enchufado, 0 de 300 (2026-12-14) | El recolector devuelve `null`; las pruebas toleran huecos aislados; la UI debe dibujar huecos. Respaldo del total con `GetSystemTimes` aprobado (ADR 0007, tarea 3.10); el uso por núcleo sigue con huecos |
 | Protección de rama | `main` no exige checks: GitHub permite fusionar con el CI en curso | Fusionar solo con el CI en verde; valorar activarla |
 | CI del PR #1 ejecutado dos veces | Dos eventos `pull_request` sobre el mismo commit; no es un problema de configuración | Vigilar si se repite |
 | GPU (v0.3) | Este equipo solo tiene Intel Iris Xe: no se puede probar NVML | `nvml-wrapper` fuera hasta tener hardware NVIDIA |
@@ -273,7 +278,7 @@ Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: 
 
 `docs/ARCHITECTURE.md` y `docs/TESTING.md` se actualizan cuando cambia lo implementado o se añaden pruebas.
 
-`docs/ROADMAP.md` es el seguimiento de tareas: al completar una, marcarla ✅ con su commit o PR en el mismo cambio, y actualizar el «Estado actual» de este archivo. Los criterios de aceptación no se duplican ahí: viven en PHASE0 §12.
+`docs/ROADMAP.md` es el seguimiento de tareas: al completar una, marcarla ✅ con su commit o PR en el mismo cambio, y actualizar el «Estado actual» de este archivo. Los criterios de aceptación no se duplican ahí: viven en PHASE0 §12 y, para la Fase 3, en `docs/PHASE3.md` §11.
 
 ## Decisiones pendientes
 
@@ -285,6 +290,7 @@ Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: 
   - D10 — licencia dual MIT OR Apache-2.0 y repo público desde el primer commit (aprobada el 2026-12-12, ADR 0004).
   - D5 — objetivos de consumo (aprobada el 2026-12-13, ADR 0005): se exigen en la 3.5 y la 4.8; la 1.10 solo registra la línea base.
   - D6 — frecuencias y retención (aprobada el 2026-12-13, [ADR 0006](docs/adr/0006-frecuencias-y-retencion.md)): muestreo y UI a 1 s (0,5–5 s); procesos a 1 s solo con suscriptores; *ring buffer* de 300 snapshots sin procesos; almacenamiento crudo cada 5 s (1–60 s) con la **media** de la ventana; retención 48 h / 30 d / 365 d; procesos top 10 + 10 cada 60 s, 7 días. Coste medido de un ciclo: ~8 ms, ~0,07 % de CPU.
-- **Pueden esperar a su fase:** D7–D9 y D11–D13 (ver PHASE0 §13). En qué tarea hace falta cada una: tabla final de [docs/ROADMAP.md](docs/ROADMAP.md). En la Fase 2 ya no queda ninguna.
+  - D7, D8, D9 y D13 — decisiones de interfaz y respaldo de CPU con `GetSystemTimes` (aprobadas el 2026-12-14 con el plan de la Fase 3, [ADR 0007](docs/adr/0007-interfaz-fase-3.md)).
+- **Pueden esperar a su fase:** D11 (v0.3) y D12 (Fase 7). Ver PHASE0 §13 y la tabla final de [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Actualizar este archivo cuando se resuelva cada decisión.
