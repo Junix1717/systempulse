@@ -380,7 +380,7 @@ Al pasar los checks antes del cambio de idioma, `tests/cpu.rs` falló 5 de 30 ve
 
 - El código es `PDH_CALC_NEGATIVE_DENOMINATOR` (0x800007D6): la base de tiempo del contador retrocede entre dos lecturas, en todas las consultas a la vez. Es un comportamiento de Windows con batería, no de una consulta concreta.
 - Además, un núcleo concreto (la CPU 3) pasó 3 s sin valor válido mientras los demás sí lo tenían.
-- El recolector ya lo trataba bien (`None`, sin `Err`). Lo que estaba mal eran las pruebas, que exigían un valor en cada muestra. Ahora toleran huecos aislados, pero fallan si más del 25 % de las muestras no traen uso o si menos de la mitad de los núcleos tienen valor. Con batería, el cambio pasó de 5 fallos de 30 a 1 (un núcleo sin valor en las 6 muestras, que es lo que motivó la segunda relajación); enchufado, 0 de 20. **La versión final aún no se ha repetido con batería.**
+- El recolector ya lo trataba bien (`None`, sin `Err`). Lo que estaba mal eran las pruebas, que exigían un valor en cada muestra. Ahora toleran huecos aislados, pero fallan si más del 25 % de las muestras no traen uso o si menos de la mitad de los núcleos tienen valor. Con batería, el cambio pasó de 5 fallos de 30 a 1 (un núcleo sin valor en las 6 muestras, que es lo que motivó la segunda relajación); enchufado, 0 de 20. Con batería, la versión final pasó en las dos ejecuciones completas de `cargo test -p systempulse-core` de la prueba en es-MX (más abajo).
 
 #### PDH con Windows en es-MX (R9)
 
@@ -388,7 +388,24 @@ Al pasar los checks antes del cambio de idioma, `tests/cpu.rs` falló 5 de 30 ve
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\locale-check.ps1
 ```
 
-Pendiente. Se ejecuta con el idioma de visualización de Windows en Español (México), después de cerrar sesión y volver a entrar. Antes de cambiarlo, con Windows en inglés, el script terminó OK: la ruta en inglés de `Get-Counter` funciona y la española no, las pruebas pasan, `cpu_probe` da 10 muestras completas y el sampler no tiene fallos.
+Se ejecuta con el idioma de visualización de Windows en Español (México), después de cerrar sesión y volver a entrar. Antes de cambiarlo, con Windows en inglés, el script terminó OK (la ruta en inglés de `Get-Counter` funciona y la española no).
+
+Resultado del 2026-12-14, con Windows en `es-MX` (interfaz y formato regional) y **con batería**:
+
+| Paso | Resultado |
+| --- | --- |
+| 1. Idioma | `Get-Counter` con la ruta en inglés **falla** y con la española (`\Procesador(_Total)\% de tiempo de procesador`) funciona: los nombres localizados estaban activos, así que la prueba es válida |
+| 2. `cargo test -p systempulse-core` | Todas en verde en la segunda ejecución (ver la nota sobre la primera) |
+| 3. `cpu_probe` (release) | 10 de 10 muestras con uso total, por núcleo, velocidad nominal y frecuencia efectiva |
+| 4. `sampler_probe` 15 s | 15 snapshots en 15,0 s, 0 saltados, 0 fallidos, deriva +0,0 ms |
+| Código de salida | 0 («OK: PDH funciona con este idioma de Windows») |
+
+Conclusión: `PdhAddEnglishCounterW` resuelve las rutas en inglés con Windows en español. **R9 queda verificado en este equipo** (Windows 11 Home 26300, es-MX); otros idiomas no se han probado.
+
+Nota sobre la primera ejecución: falló una vez `the_sampler_publishes_real_snapshots_on_schedule`, en la cota superior de tiempo (5 muestras a 500 ms en menos de 4,5 s). Los datos eran correctos. Fue justo después de iniciar sesión, con la CPU al 64 % por los programas de arranque. Repetida 8 veces seguidas, también en es-MX: 0 fallos. Se trata como un fallo puntual por carga externa y la prueba no se cambia; si se repite en el CI, habrá que revisar esa cota.
+
+Después de la prueba, Windows volvió a `en-US` y la ruta en inglés de `Get-Counter` vuelve a funcionar.
+
 ## Mediciones de consumo
 
 Objetivos y método: [ADR 0005](adr/0005-objetivos-de-consumo.md) (D5). Backend < 1 % de CPU y < 40 MB de working set; app completa < 3 % de CPU con la UI visible en Overview, a 1 Hz; WebView2 < 250 MB de memoria privada con la UI completa. Se **exigen** en las tareas 3.5 y 4.8; antes solo se registran.
@@ -425,4 +442,3 @@ Lectura de la línea base:
 ## Pendiente
 
 - Comparación manual de métricas con el Administrador de tareas (criterio del MVP).
-- Prueba manual de PDH con Windows en es-MX antes de cerrar la Fase 2.

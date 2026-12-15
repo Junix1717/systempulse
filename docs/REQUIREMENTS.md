@@ -212,4 +212,4 @@ La suma queda siempre algo por debajo del total: el tiempo de las interrupciones
 | RF-07 GPU | R6 |
 | RF-08 historial | R8, [DATABASE.md](DATABASE.md) |
 | RNF-01 consumo | D5, R1 |
-| PDH en Windows en otros idiomas | R9: se prueba con Windows en es-MX antes de cerrar la Fase 2 |
+| PDH en Windows en otros idiomas | R9: `PdhAddEnglishCounterW`; verificado con Windows en es-MX el 2026-12-14 ([TESTING.md](TESTING.md), «PDH con Windows en es-MX») |

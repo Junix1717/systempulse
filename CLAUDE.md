@@ -12,7 +12,7 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 _Actualizado: 2026-12-14._
 
-**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 en curso** (aprobada por el usuario el 2026-12-13). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; pruebas manuales de cierre superadas el 2026-12-14). **La Fase 3 no ha empezado: necesita la aprobación explícita del usuario.** Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Fase 2 — Tarea | Estado | Dónde |
 | --- | --- | --- |
@@ -31,11 +31,9 @@ _Actualizado: 2026-12-14._
 
 
 1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
-2. Seguir con la primera tarea ⏳ de la tabla. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
-3. **Cierre de la Fase 2 (en curso el 2026-12-14, rama `docs/close-phase-2`).** Las 10 tareas están fusionadas (PR #7–#16). Pruebas manuales:
-   - ✅ **Pendrive USB** (2.5): superada el 2026-12-14 con `examples/disk_watch.rs` (resultado en `docs/TESTING.md`).
-   - ⏳ **PDH con Windows en es-MX** (R9). El usuario cambia el idioma de visualización (Configuración → Hora e idioma → Idioma y región → «Idioma de visualización de Windows» = Español (México)), cierra sesión y vuelve a entrar. Al retomar: comprobar con `Get-UICulture` que el idioma es `es-MX`, ejecutar `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\locale-check.ps1` y guardar la salida en el scratchpad. Se espera: `Get-Counter` en inglés **falla** y en español funciona (prueba de que los nombres localizados están activos), `cargo test -p systempulse-core` en verde, `cpu_probe` con uso y ambas frecuencias en las 10 muestras, `sampler_probe` OK y código de salida 0. Si el paso 1 muestra que la ruta inglesa sigue funcionando, el idioma no cambió: no vale como prueba.
-   - Después: el usuario vuelve a poner el idioma en inglés y cierra sesión. Anotar el resultado en `docs/TESTING.md` («Pruebas manuales del cierre de la Fase 2»), quitar R9 de los pendientes (`docs/REQUIREMENTS.md`, «Pendiente» de TESTING, Entorno de desarrollo de este archivo), marcar la Fase 2 como cerrada en ROADMAP y abrir el PR de cierre. **No cerrar la Fase 2 sin verificar ambas pruebas. La Fase 3 no empieza sin aprobación explícita del usuario.**
+2. Con la aprobación del usuario, empezar la Fase 3 por su primera tarea ⏳ en ROADMAP (sustituir entonces esta tabla por la de la Fase 3). Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
+3. **Cierre de la Fase 2 (2026-12-14, rama `docs/close-phase-2`).** Las dos pruebas manuales están superadas y documentadas en `docs/TESTING.md` («Pruebas manuales del cierre de la Fase 2»): pendrive USB con `examples/disk_watch.rs` y PDH con Windows en es-MX (R9) con `scripts/locale-check.ps1`. Falta fusionar el PR de cierre (paso 1). Decisión abierta para el usuario: usar `GetSystemTimes` como respaldo del uso total de CPU cuando PDH no es válido con batería (ver Problemas conocidos).
+
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
 
 - Rama por tarea (`feat/…`, `ci/…`, `docs/…`) → checks locales en verde → commit (Conventional Commits, con el trailer `Co-Authored-By` de Claude) → push → PR con descripción en inglés → CI en verde → **fusionar solo con aprobación del usuario**, con squash y `--delete-branch`.
@@ -60,7 +58,7 @@ Pautas que se derivan:
 
 - **Mediciones de consumo** (tareas 1.10, 3.5, 4.8, Fase 6): siempre con el portátil enchufado y el mismo plan de energía; anotar ambas condiciones en `docs/TESTING.md`.
 - **CPU híbrida:** la frecuencia efectiva y la carga por núcleo varían mucho entre P y E. No asumir núcleos homogéneos. Investigar en la tarea 2.3 si se pueden distinguir P/E, sin prometerlo.
-- **PDH:** usar siempre `PdhAddEnglishCounterW`. Como el SO está en inglés, R9 no aparece por sí solo: hacer una prueba manual con Windows en es-MX antes de cerrar la Fase 2.
+- **PDH:** usar siempre `PdhAddEnglishCounterW`. Como el SO está en inglés, R9 no aparece por sí solo; se verificó con Windows en es-MX el 2026-12-14 (`scripts/locale-check.ps1`). Repetir esa prueba si cambia la forma de abrir contadores PDH.
 - **GPU (v0.3):** solo se puede validar PDH `GPU Engine`/`GPU Adapter Memory` y DXGI. Mostrar memoria dedicada **y** compartida. La temperatura de GPU no está disponible en este equipo. **`nvml-wrapper` queda fuera** mientras no haya hardware NVIDIA para probarlo (regla 6).
 - **Almacenamiento:** un solo disco físico. La aparición y desaparición de unidades se prueba con un pendrive USB (`examples/disk_watch.rs`; superada el 2026-12-14).
 - **Windows 11 Home:** no hay Hyper-V ni Windows Sandbox. La VM limpia de la Fase 7 necesitará VirtualBox o VMware. Si la build 26300 es Insider, validar la v1.0 también en una build estable.

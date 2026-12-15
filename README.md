@@ -6,7 +6,7 @@
 
 Monitor de recursos del sistema para Windows 11: una alternativa moderna al Administrador de tareas, con monitoreo en tiempo real, historial local y, más adelante, alertas, detección de anomalías y diagnósticos.
 
-> **Estado: en desarrollo temprano (Fase 1 de 7).** Todavía no hay métricas en la interfaz. Hoy la app abre su ventana, se comunica con el backend en Rust y escribe logs. El progreso por tareas está en [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Estado: en desarrollo temprano (Fase 2 de 7 terminada).** El motor de recopilación en Rust ya mide CPU, memoria, discos, red y procesos reales, pero la interfaz todavía no muestra métricas: eso llega en la Fase 3. Hoy la app abre su ventana, se comunica con el backend y escribe logs. El progreso por tareas está en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Objetivos
 
