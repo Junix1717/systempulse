@@ -68,7 +68,7 @@ Hexagonal ligera en tres capas:
 | Elemento | Archivo | Estado |
 | --- | --- | --- |
 | Componente raíz | `app/app.ts` | ✅ Crea `ThemeService` y muestra la ruta activa |
-| Rutas de la 3.1: `''` → página de sonda (desde la 3.2, `overview` dentro del shell); `/dev/styleguide` solo en desarrollo (`canMatch: isDevMode`); ambas con carga diferida | `app/app.routes.ts`, `features/probe/`, `features/styleguide/` | ✅ Tarea 3.1 |
+| Rutas de la 3.1: `''` → `overview` dentro del shell; `/dev/styleguide` solo en desarrollo (`canMatch: isDevMode`); ambas con carga diferida | `app/app.routes.ts`, `features/styleguide/` | ✅ Tarea 3.1 |
 | Sistema de diseño: tokens `--sp-*` (mixins `light-theme`/`dark-theme`; sin `data-theme`, sigue a `prefers-color-scheme` para no destellar), reset con foco visible y `prefers-reduced-motion`, tipografía (`tabular-nums`) y primitivas (`sp-panel`, `sp-button`, `sp-table`, `sp-unavailable`…) | `src/styles/` | ✅ Tarea 3.1 |
 | `ThemeService` (signals `mode` y `resolved`; pone `data-theme` en `<html>`) y `setWindowTheme` (barra nativa) | `app/core/theme/`, `app/core/tauri/window-theme.ts` | ✅ Tarea 3.1 |
 | `TelemetryService`: comandos IPC de telemetría, sin estado. `openStream` devuelve un `TelemetryStream` que se puede cerrar incluso antes de que el backend dé su id | `app/core/tauri/telemetry.service.ts` | ✅ Tarea 3.3 |
@@ -80,7 +80,8 @@ Hexagonal ligera en tres capas:
 | Iconos (`<sp-icon>`, trazados de Fluent UI System Icons, MIT) y `PendingView` | `app/shared/icons/`, `app/shared/components/` | ✅ Tarea 3.2 |
 | Formatos de métricas (funciones puras y pipes) y componentes SVG: `sp-metric-card`, `sp-sparkline`, `sp-gauge`, `sp-core-grid`, `sp-unavailable`. Reciben valores por `input`; ninguno conoce los stores | `app/shared/pipes/`, `app/shared/components/` | ✅ Tarea 3.4 |
 | `sp-chart` (una instancia de ECharts por gráfico, actualizada con `setOption` y liberada al destruirlo; ECharts solo se importa en `echarts.ts`) y `sp-data-table` (scroll virtual de la CDK) | `app/shared/components/` | ✅ Tarea 3.4 |
-| Vistas con datos | `features/` | ⏳ Fase 3 |
+| Vista general: tarjetas de CPU, memoria, disco y red, y datos del equipo; lee los stores, sin suscripción propia | `app/features/overview/` | ✅ Tarea 3.5 |
+| Resto de vistas con datos | `features/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend
 

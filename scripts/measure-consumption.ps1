@@ -12,6 +12,11 @@
   - RAM: working set (RSS) y private bytes, promedio de muestras cada 5 s.
   - Backend = el proceso de la app. WebView2 = sus msedgewebview2.exe
     descendientes.
+  - Ventana visible: en cada muestra comprueba cuanto de la ventana esta a la
+    vista. Tapada o minimizada, WebView2 deja de pintar y el consumo sale mas
+    bajo que el real: si baja del 80 % en alguna tanda, el script sale con 4.
+    Con -KeepOnTop la ventana se queda encima de las demas mientras se mide, sin
+    quitar el foco, para poder seguir usando el equipo.
   - Condiciones: exige el portatil enchufado (salvo -AllowBattery) y anota
     el plan y el modo de energia, que deben ser siempre los mismos.
 
@@ -29,12 +34,42 @@ param(
     [int]$WarmupSeconds = 30,
     [int]$MeasureSeconds = 120,
     [int]$Runs = 3,
-    [switch]$AllowBattery
+    [switch]$AllowBattery,
+    [switch]$KeepOnTop
 )
 
 $ErrorActionPreference = 'Continue'
 $logicalCpus = [Environment]::ProcessorCount
 $memSampleSeconds = 5
+
+Add-Type -Namespace SystemPulse -Name Win32 -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+[StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+'@
+
+# Porcentaje de la ventana a la vista: en una rejilla de 5 x 5 puntos, en cuantos
+# la ventana que hay encima de todo es la de la app.
+function Get-VisiblePct([IntPtr]$window) {
+    if ($window -eq [IntPtr]::Zero -or [SystemPulse.Win32]::IsIconic($window)) { return 0 }
+    $rect = New-Object SystemPulse.Win32+RECT
+    [void][SystemPulse.Win32]::GetWindowRect($window, [ref]$rect)
+    $hits = 0
+    foreach ($i in 1..5) {
+        foreach ($j in 1..5) {
+            $point = New-Object SystemPulse.Win32+POINT
+            $point.X = $rect.Left + [int](($rect.Right - $rect.Left) * $i / 6)
+            $point.Y = $rect.Top + [int](($rect.Bottom - $rect.Top) * $j / 6)
+            $top = [SystemPulse.Win32]::GetAncestor([SystemPulse.Win32]::WindowFromPoint($point), 2)
+            if ($top -eq $window) { $hits++ }
+        }
+    }
+    return 100 * $hits / 25
+}
 
 function Get-Median([double[]]$values) {
     $sorted = $values | Sort-Object
@@ -108,6 +143,12 @@ function Measure-Run([int]$index) {
     $app = Start-Process -FilePath $Exe -PassThru
     Start-Sleep -Seconds $WarmupSeconds
 
+    $app.Refresh()
+    $window = $app.MainWindowHandle
+    if ($KeepOnTop) {
+        # HWND_TOPMOST; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+        [void][SystemPulse.Win32]::SetWindowPos($window, [IntPtr](-1), 0, 0, 0, 0, 0x13)
+    }
     $tree = Get-AppProcessTree $app.Id
     $start = Read-Counters $tree
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -119,7 +160,7 @@ function Measure-Run([int]$index) {
         $wait = $next - $clock.Elapsed.TotalSeconds
         if ($wait -gt 0) { Start-Sleep -Milliseconds ([int]($wait * 1000)) }
         $now = Read-Counters $tree
-        $sample = @{ backendWs = 0; backendPriv = 0; webviewWs = 0; webviewPriv = 0 }
+        $sample = @{ backendWs = 0; backendPriv = 0; webviewWs = 0; webviewPriv = 0; visible = (Get-VisiblePct $window) }
         foreach ($procId in $now.Keys) {
             if ($tree[$procId] -eq 'backend') {
                 $sample.backendWs += $now[$procId].Working; $sample.backendPriv += $now[$procId].Private
@@ -148,6 +189,7 @@ function Measure-Run([int]$index) {
 
     [pscustomobject]@{
         Tanda              = $index
+        VisiblePct         = [math]::Round(($memSamples | Measure-Object visible -Average).Average, 0)
         WebviewProcs       = @($tree.Values | Where-Object { $_ -eq 'webview' }).Count
         BackendCpuPct      = [math]::Round((& $toPct $cpuMs.backend), 3)
         WebviewCpuPct      = [math]::Round((& $toPct $cpuMs.webview), 3)
@@ -190,3 +232,8 @@ foreach ($prop in ($results[0].PSObject.Properties.Name | Where-Object { $_ -ne 
     $median[$prop] = Get-Median ([double[]]($results | ForEach-Object { $_.$prop }))
 }
 [pscustomobject]$median | Format-List | Out-String | Write-Output
+
+if (@($results | Where-Object { $_.VisiblePct -lt 80 }).Count -gt 0) {
+    Write-Output 'La ventana estuvo tapada o minimizada: la medicion no vale para el objetivo con la UI visible.'
+    exit 4
+}

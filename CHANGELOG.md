@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Vista general con datos reales: CPU, memoria, disco y red con su último minuto, y los datos del equipo (procesador, núcleos, Windows, tiempo encendido). Sustituye a la página provisional. Script `verify-overview.mjs`, y `measure-consumption.ps1` comprueba que la ventana esté a la vista mientras mide (tarea 3.5).
 - Componentes compartidos de la interfaz: tarjeta de métrica, minigráfico y anillo en SVG propio, cuadrícula de procesadores lógicos con etiqueta P/E y «—» con su motivo; formatos de tamaño, velocidad, bits/s, porcentaje, frecuencia y duración con las unidades del Administrador de tareas (tarea 3.4).
 - Gráfico de líneas sobre ECharts, con huecos visibles, eje redondeado en la unidad mostrada y colores del tema, y tabla virtualizada con orden y selección por teclado. Dependencias nuevas: `echarts` (Apache-2.0) y `@angular/cdk` (MIT) (tarea 3.4).
 - Telemetría en la interfaz: servicio único de acceso al backend, stores con signals y series de 5 minutos en buffers circulares, precargadas al abrir la ventana. Los procesos solo se recolectan mientras la vista Procesos está abierta (tarea 3.3).

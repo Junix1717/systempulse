@@ -1,5 +1,5 @@
 // Verifica en la ventana real el puente de telemetría (tareas 3.11 y 3.3):
-// - `get_static_info` responde (modelo de CPU en la página);
+// - `get_static_info` responde (modelo de CPU en la vista general);
 // - llegan snapshots reales por el Channel a ~1 Hz (unos 3 en 3 s), con datos;
 // - con --reloads N, recarga la página N veces y comprueba después de cada una
 //   que el stream de la página anterior ya está cerrado (`unsubscribe` de su
@@ -20,16 +20,19 @@ const cdp = await connect(port);
 
 const text = (id) => `document.querySelector('[data-testid="${id}"]')?.textContent?.trim() ?? null`;
 
+/** Estado del stream, en atributos `data-*` del shell. */
+const shellData = (key) => `document.querySelector('sp-shell')?.dataset.${key} ?? null`;
+
 const read = async () =>
   JSON.parse(
     await cdp.evaluate(`JSON.stringify({
       url: location.href,
-      cpuModel: ${text('probe-cpu-model')},
-      cpu: ${text('probe-cpu')},
-      received: ${text('probe-received')},
-      samples: ${text('probe-samples')},
-      streamId: ${text('probe-stream-id')},
-      error: ${text('probe-error')},
+      facts: document.querySelector('sp-overview-page dl')?.textContent ?? null,
+      cpu: document.querySelector('[data-testid="card-cpu"] .sp-value')?.textContent.trim() ?? null,
+      received: ${shellData('received')},
+      samples: ${shellData('samples')},
+      streamId: ${shellData('streamId')},
+      error: ${text('overview-error')},
     })`),
   );
 
@@ -50,14 +53,16 @@ async function measure() {
   const delta = Number(second.received) - Number(first.received);
   const ok =
     !first.error &&
-    Boolean(first.cpuModel) &&
+    second.facts?.includes(cpuModel) &&
     /^\d+$/.test(first.streamId ?? '') &&
     /%$/.test(second.cpu ?? '') &&
     delta >= 2 &&
     delta <= 4;
+  delete second.facts;
   return { ...second, receivedIn3s: delta, ok };
 }
 
+const { cpuModel } = await cdp.evaluate(`window.__TAURI_INTERNALS__.invoke('get_static_info')`);
 const results = [await measure()];
 for (let i = 0; i < reloads; i++) {
   const previousId = results.at(-1).streamId;

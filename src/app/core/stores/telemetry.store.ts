@@ -11,11 +11,33 @@ export const SERIES_CAPACITY = 300;
 export const seriesKey = {
   cpuTotal: 'cpu.total',
   memoryUsedPct: 'memory.usedPct',
+  diskTotal: 'disk.total',
+  networkTotal: 'network.total',
   diskRead: (id: string) => `disk.${id}.read`,
   diskWrite: (id: string) => `disk.${id}.write`,
   networkRx: (id: string) => `network.${id}.rx`,
   networkTx: (id: string) => `network.${id}.tx`,
 } as const;
+
+/** Suma de los valores conocidos; `null` si no hay ninguno (nunca 0). */
+function sumKnown(values: (number | null)[]): number | null {
+  const known = values.filter((value) => value !== null);
+  return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
+}
+
+/** Actividad de todos los volúmenes, en bytes/s. */
+export function diskTotals({ disks }: Snapshot) {
+  const read = sumKnown(disks.map((disk) => disk.readBps));
+  const write = sumKnown(disks.map((disk) => disk.writeBps));
+  return { read, write, total: sumKnown([read, write]) };
+}
+
+/** Tráfico de todas las interfaces activas, en bytes/s. */
+export function networkTotals({ networks }: Snapshot) {
+  const rx = sumKnown(networks.map((network) => network.rxBps));
+  const tx = sumKnown(networks.map((network) => network.txBps));
+  return { rx, tx, total: sumKnown([rx, tx]) };
+}
 
 function memoryPct({ memory }: Snapshot): number | null {
   return memory.totalBytes > 0 ? (memory.usedBytes / memory.totalBytes) * 100 : null;
@@ -25,6 +47,8 @@ function seriesValues(snapshot: Snapshot): Map<string, number | null> {
   const values = new Map<string, number | null>([
     [seriesKey.cpuTotal, snapshot.cpu.totalPct],
     [seriesKey.memoryUsedPct, memoryPct(snapshot)],
+    [seriesKey.diskTotal, diskTotals(snapshot).total],
+    [seriesKey.networkTotal, networkTotals(snapshot).total],
   ]);
   for (const disk of snapshot.disks) {
     values.set(seriesKey.diskRead(disk.id), disk.readBps);

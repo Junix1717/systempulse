@@ -25,6 +25,10 @@ const NARROW_QUERY = '(max-width: 1099px)';
   styleUrl: './shell.scss',
   host: {
     '(document:keydown)': 'onKeydown($event)',
+    // Estado del stream, para los scripts de verificación (scripts/verify-*.mjs).
+    '[attr.data-stream-id]': 'telemetry.streamId()',
+    '[attr.data-received]': 'telemetry.received()',
+    '[attr.data-samples]': 'samples()',
   },
 })
 export class Shell {
@@ -32,6 +36,13 @@ export class Shell {
   private readonly media = inject(DOCUMENT).defaultView?.matchMedia?.(NARROW_QUERY) ?? null;
 
   protected readonly sections = SECTIONS;
+  protected readonly telemetry = inject(TelemetryStore);
+
+  /** Muestras en las series; lee `revision` porque el buffer no es un signal. */
+  protected readonly samples = computed(() => {
+    this.telemetry.revision();
+    return this.telemetry.series.length;
+  });
 
   private readonly narrow = signal(this.media?.matches ?? false);
   /** Lo que eligió el usuario con el botón; `null` = según el ancho. */
@@ -40,7 +51,7 @@ export class Shell {
 
   constructor() {
     void inject(StaticInfoStore).load();
-    void inject(TelemetryStore).start();
+    void this.telemetry.start();
 
     // Al cruzar el umbral de ancho manda otra vez el ancho, no la última elección.
     const onChange = (event: MediaQueryListEvent) => {

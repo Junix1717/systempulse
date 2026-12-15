@@ -1,0 +1,48 @@
+<h1 class="sp-title">Vista general</h1>
+
+@if (streamError(); as error) {
+  <p class="sp-panel overview__error" data-testid="overview-error">
+    No llegan datos en vivo: {{ error }}
+  </p>
+}
+
+<div class="overview__cards">
+  @for (card of cards(); track card.resource) {
+    <sp-metric-card
+      [attr.data-testid]="'card-' + card.resource"
+      [title]="card.title"
+      [resource]="card.resource"
+      [value]="card.value"
+      [reason]="card.reason"
+      [secondary]="card.secondary"
+      [series]="card.series"
+      [points]="points"
+      [max]="card.max"
+    />
+  }
+</div>
+
+<section class="sp-panel" aria-labelledby="overview-machine">
+  <h2 id="overview-machine" class="sp-subtitle">Este equipo</h2>
+  @if (infoError(); as error) {
+    <p class="overview__error">No se pudieron leer los datos del equipo: {{ error }}</p>
+  } @else {
+    <dl class="overview__facts">
+      @for (fact of facts(); track fact.label) {
+        <div>
+          <dt class="sp-label">{{ fact.label }}</dt>
+          <dd class="sp-numeric">
+            @if (fact.value; as value) {
+              {{ value }}
+            } @else {
+              <sp-unavailable [reason]="fact.reason" />
+              @if (fact.label === 'Temperatura de CPU') {
+                <span class="sp-caption" aria-hidden="true">{{ fact.reason }}</span>
+              }
+            }
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+</section>

@@ -21,6 +21,14 @@ describe('SeriesBuffer', () => {
     expect(buffer.isAllGaps()).toBe(false);
   });
 
+  it('copies only the newest values', () => {
+    const buffer = new SeriesBuffer(4);
+    for (const value of [1, 2, null, 4, 5]) buffer.push(value);
+    expect(buffer.tail(2)).toEqual([4, 5]);
+    expect(buffer.tail(3)).toEqual([null, 4, 5]);
+    expect(buffer.tail(10)).toEqual([2, null, 4, 5]);
+  });
+
   it('rejects invalid capacities and indexes', () => {
     expect(() => new SeriesBuffer(0)).toThrow(RangeError);
     expect(() => new SeriesBuffer(2).at(0)).toThrow(RangeError);
