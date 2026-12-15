@@ -11,7 +11,7 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
 | 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas |
 | 2 — Motor de recopilación | MVP | ✅ 10 de 10 tareas; cerrada el 2026-12-14 tras las pruebas manuales ([PR #17](https://github.com/Junix1717/systempulse/pull/17), `889467e`) |
-| 3 — Interfaz y tiempo real | MVP | 🔄 plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md); [PR #18](https://github.com/Junix1717/systempulse/pull/18), `3d8f824`). 4 de 12 tareas |
+| 3 — Interfaz y tiempo real | MVP | 🔄 plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md); [PR #18](https://github.com/Junix1717/systempulse/pull/18), `3d8f824`). 5 de 12 tareas |
 | 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
 | 5a — Alertas y exportación | v0.2 | ⏳ |
 | 5b — GPU | v0.3 | ⏳ |
@@ -74,8 +74,8 @@ Plan, arquitectura del frontend y **criterios de aceptación** de esta fase: [PH
 | 3.10 | Respaldo del uso total de CPU con `GetSystemTimes` (campo `totalSource`) | ✅ [PR #19](https://github.com/Junix1717/systempulse/pull/19), `6f088c0`. Concordancia con PDH: 0,6–0,85 puntos de media enchufado y 0,9–1,75 con batería (con atípicos sueltos); con batería, 0 `null` en 600 lecturas ([TESTING](TESTING.md)) |
 | 3.11 | Puente Tauri: sampler en el estado, streams cancelables (`engine::stream`) y comandos IPC | ✅ [PR #20](https://github.com/Junix1717/systempulse/pull/20), `5c2722b`. Ventana real (build embebido, CDP): 3 snapshots en 3 s, un solo stream activo tras 3 recargas, hilos estables y apagado ordenado en el log ([TESTING](TESTING.md)) |
 | 3.1 | Sistema de diseño: tokens claro/oscuro, tipografía, densidad, página de muestra (barra de título nativa, D8) | ✅ Tokens claro/oscuro con contraste AA en 51 pares por tema (`check:contrast`, también en el CI); barra nativa sincronizada; página `/dev/styleguide` verificada por CDP sin peticiones externas. Corrige la CSP de estilos con el *critical CSS* de Angular ([PR #21](https://github.com/Junix1717/systempulse/pull/21), `d75f093`) |
-| 3.2 | Shell: sidebar con las 11 secciones, rutas lazy, atajos | ✅ Barra lateral plegable con iconos Fluent (MIT), 4 secciones «Próximamente», un *chunk* por vista y `Ctrl+1…7`. Ventana real (build embebido, CDP): las 11 secciones abren, los atajos funcionan con teclado real y con 960 × 600 la barra se pliega sin desbordar. Corrige streams duplicados al volver a la vista general ([TESTING](TESTING.md)) |
-| 3.3 | `TelemetryService` + stores con signals | ⏳ |
+| 3.2 | Shell: sidebar con las 11 secciones, rutas lazy, atajos | ✅ Barra lateral plegable con iconos Fluent (MIT), 4 secciones «Próximamente», un *chunk* por vista y `Ctrl+1…7`. Ventana real (build embebido, CDP): las 11 secciones abren, los atajos funcionan con teclado real y con 960 × 600 la barra se pliega sin desbordar. Corrige streams duplicados al volver a la vista general ([PR #22](https://github.com/Junix1717/systempulse/pull/22), `63e3590`) |
+| 3.3 | `TelemetryService` + stores con signals | ✅ `TelemetryService`, `TelemetryStore` (una suscripción, precarga con `get_recent`), `StaticInfoStore`, `ProcessStore` (vive con la vista Procesos) y series en buffers circulares. Ventana real: historial precargado tras recargar y ningún stream de procesos abierto al salir, ni entrando y saliendo 5 veces seguidas ([TESTING](TESTING.md)) |
 | 3.4 | Componentes compartidos (envoltorio de ECharts, sparkline, gauge, metric-card, data-table, pipes) | ⏳ |
 | 3.5 | Vista Overview + medición de consumo exigida (ADR 0005) | ⏳ |
 | 3.6 | Vistas CPU, Memoria, Almacenamiento y Red (dos PR) | ⏳ |

@@ -9,18 +9,21 @@ import { SECTIONS } from './sections';
 
 describe('Shell', () => {
   const originalMatchMedia = window.matchMedia;
+  let subscriptions = 0;
 
   async function setup(url = '/', narrow = false) {
+    subscriptions = 0;
     // jsdom no tiene `matchMedia`: se simula el ancho de la ventana.
     window.matchMedia = (() => ({
       matches: narrow,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     })) as unknown as typeof window.matchMedia;
-    // La vista general (sonda) llama al backend: se simula solo en la prueba.
+    // El shell abre la telemetría al arrancar: se simula solo en la prueba.
     mockIPC((cmd) => {
       if (cmd === 'get_static_info') return TEST_STATIC_INFO;
-      if (cmd === 'subscribe') return 1;
+      if (cmd === 'subscribe') return ++subscriptions;
+      if (cmd === 'get_recent') return [];
       return null;
     });
     TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
@@ -70,6 +73,13 @@ describe('Shell', () => {
     await press('3', false);
     await press('8');
     expect(router.url).toBe('/processes');
+  });
+
+  it('keeps one telemetry subscription when coming back to a view', async () => {
+    const { harness } = await setup();
+    await harness.navigateByUrl('/cpu');
+    await harness.navigateByUrl('/overview');
+    expect(subscriptions).toBe(1);
   });
 
   it('collapses to icons with its button, keeping every link labelled', async () => {

@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Telemetría en la interfaz: servicio único de acceso al backend, stores con signals y series de 5 minutos en buffers circulares, precargadas al abrir la ventana. Los procesos solo se recolectan mientras la vista Procesos está abierta (tarea 3.3).
 - Marco de la app: barra lateral con las 11 secciones (iconos de Fluent UI System Icons, MIT), plegable a iconos con su botón y sola en ventanas estrechas; las secciones fuera del MVP se marcan «Próximamente»; cada vista se carga aparte y `Ctrl+1…7` abre las del MVP (tarea 3.2).
 - Sistema de diseño: temas claro y oscuro con tokens CSS (colores por recurso, estados, tipografía del sistema con cifras de ancho fijo, espaciado compacto, foco visible y respeto de «reducir movimiento»), contraste WCAG AA comprobado en el CI (`npm run check:contrast`), tema que sigue a Windows o se fija a mano con la barra de título nativa sincronizada, y página de muestra `/dev/styleguide` solo en desarrollo (tarea 3.1).
 - Recolector de CPU con métricas reales: uso total y por procesador lógico como el Administrador de tareas (PDH `% Processor Time`), frecuencia nominal (la «Velocidad» del Administrador de tareas) y frecuencia efectiva estimada (indicio de turbo o throttling), y datos fijos del equipo con la frecuencia base de cada núcleo (distingue P-cores y E-cores). Ejemplo `cpu_probe` y scripts `cpu-load.ps1` y `cpu-compare.ps1` para compararlo con el Administrador de tareas (tarea 2.3).

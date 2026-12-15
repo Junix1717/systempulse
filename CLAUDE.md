@@ -10,7 +10,7 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 ## Estado actual y cómo retomar
 
-_Actualizado: 2026-12-14._
+_Actualizado: 2026-12-15._
 
 **Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; cierre con pruebas manuales en el PR #17, `889467e`). **Fase 3 en curso:** plan aprobado por el usuario el 2026-12-14 en [docs/PHASE3.md](docs/PHASE3.md) (tareas, arquitectura del frontend, diseño, tiempo real, criterios de aceptación, pruebas y riesgos), con las decisiones D7, D8, D9 y D13 en [ADR 0007](docs/adr/0007-interfaz-fase-3.md). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -19,8 +19,8 @@ _Actualizado: 2026-12-14._
 | 3.10 Respaldo del uso de CPU con `GetSystemTimes` | ✅ | PR #19 (`6f088c0`) |
 | 3.11 Puente Tauri (sampler, streams, comandos IPC) | ✅ | PR #20 (`5c2722b`) |
 | 3.1 Sistema de diseño | ✅ | PR #21 (`d75f093`) |
-| 3.2 Shell | ✅ | rama `feat/app-shell` (PR pendiente) |
-| 3.3 `TelemetryService` + stores | ⏳ | |
+| 3.2 Shell | ✅ | PR #22 (`63e3590`) |
+| 3.3 `TelemetryService` + stores | ✅ | rama `feat/telemetry-service` (PR pendiente) |
 | 3.4 Componentes compartidos | ⏳ | |
 | 3.5 Overview + consumo exigido | ⏳ | |
 | 3.6 Vistas CPU, Memoria, Almacenamiento y Red | ⏳ | |
@@ -176,14 +176,14 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - Componente envoltorio propio para ECharts (no `ngx-echarts`); sparklines y gauge en SVG propio, sin ECharts (D7, ADR 0007).
 - Barra de título **nativa** en el MVP, con el tema sincronizado (D8). Interfaz en **español**, con los textos agrupados por vista; sin i18n en el MVP (D9). Unidades por defecto como el Administrador de tareas: memoria y disco en binarias rotuladas «GB», red en bits/s (D13).
 - `null` se muestra como «—» con el motivo; en los gráficos, `connectNulls: false` (un hueco nunca es un 0). Las series viven en buffers circulares, no en arrays dentro de signals (PHASE3 §4).
-- Ningún componente importa `@tauri-apps/api`: solo la carpeta `src/app/core/tauri/` (`TelemetryService` desde la 3.3, `BackendProbe` mientras tanto y `setWindowTheme`, acordado en la 3.1). En las pruebas, `mockIPC` de `@tauri-apps/api/mocks`; `isTauri()` necesita además `globalThis.isTauri = true`.
+- Ningún componente importa `@tauri-apps/api`: solo la carpeta `src/app/core/tauri/` (`TelemetryService` y `setWindowTheme`, acordado en la 3.1). En las pruebas, `mockIPC` de `@tauri-apps/api/mocks`; `isTauri()` necesita además `globalThis.isTauri = true`.
 - **Sistema de diseño (3.1):** tokens `--sp-*` en `src/styles/_tokens.scss` (mixins `light-theme` y `dark-theme`); los componentes nunca escriben colores literales. `ThemeService` pone `data-theme` en `<html>` (sistema, claro u oscuro) y sincroniza la barra nativa con el comando propio `set_window_theme` (sin permisos nuevos). Contraste AA comprobado por `npm run check:contrast` (también en el CI): al cambiar un color, ejecutarlo. Página de muestra en `/dev/styleguide`, solo en desarrollo; los componentes de la 3.4 se añaden ahí.
 - `@angular/cdk` para virtual scroll y overlays; **sin Angular Material** (aspecto propio de app de escritorio).
 - Pausar las actualizaciones a la UI cuando la ventana está minimizada u oculta.
 - Al abrir una vista, precargar desde el ring buffer para que los gráficos no arranquen vacíos.
 - Las 11 secciones del brief en la navegación (`src/app/layout/sections.ts`, tarea 3.2). Las que no están en el MVP (GPU, Diagnóstico, Alertas) y el Historial (Fase 4) se ven atenuadas con «Próximamente» y abren una página común que dice cuándo llegan (acordado en la 3.2). Atajos `Ctrl+1…7` para las 7 del MVP. La barra lateral se pliega a iconos con su botón y sola por debajo de 1100 px.
 - **Iconos:** Fluent UI System Icons (Microsoft, MIT), variante *Regular 20*: solo el trazado `d` copiado en `src/app/shared/icons/icons.ts` y mostrado con `<sp-icon>`; licencia en `THIRD-PARTY-NOTICES.md`. Sin paquete npm ni fuentes de iconos. Para añadir uno, copiar su `d` del repositorio de Microsoft.
-- Una sola suscripción `subscribe` para toda la app: volver a una vista no abre otro stream (el backend enviaría a todos).
+- **Telemetría en el frontend (3.3):** `TelemetryService` (`core/tauri/`) solo hace IPC; el estado vive en `core/stores/`. `TelemetryStore` tiene **la única suscripción del sistema**, que abre el shell: se suscribe *antes* de pedir `get_recent` y quita los duplicados por `tsMs`; en vivo no descarta por fecha, porque el reloj de pared puede retroceder. `ProcessStore` no es global: va en `providers` de la vista Procesos y abre y cierra su stream con ella. Las series (`core/series/`, 300 muestras, huecos como `null`) no son signals: quien las dibuje debe leer `revision`.
 
 ### Dependencias
 
@@ -217,7 +217,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
 - `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
-- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs` `scripts/verify-shell.mjs` (navegación, atajos con teclado real y ventana mínima) y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
+- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs`, `scripts/verify-shell.mjs` (navegación, atajos con teclado real y ventana mínima) y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
 
 ## Particularidades del entorno (Windows 11 + PowerShell 5.1)
 
