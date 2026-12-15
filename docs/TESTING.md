@@ -50,6 +50,9 @@ npm run build
 | `rate_counter_has_no_value_after_the_first_sample`, `rate_counter_has_a_value_after_the_second_sample`, `wildcard_counter_returns_one_value_per_instance`, `unknown_counter_is_an_os_error`, `counter_id_from_another_query_is_rejected` | `crates/systempulse-core/src/collect/pdh.rs` | Envoltorio PDH contra los contadores **reales**: sin dato tras la primera muestra, con dato tras la segunda, comodín `(*)`, contador inexistente = `CollectError::Os` |
 | `every_logical_processor_has_a_positive_base`, `base_does_not_change_between_reads` | `crates/systempulse-core/src/collect/power.rs` | Base por núcleo con `CallNtPowerInformation`: un valor por procesador lógico y estable entre lecturas |
 | `processor_number_parses_group_and_index`, `totals_are_not_processors`, `processors_are_sorted_numerically_not_as_text`, `processors_of_a_second_group_come_after_the_first`, `usage_is_clamped_to_0_100`, `mhz_are_rounded_and_validated`, `usage_reads_processor_time_like_task_manager`, `missing_optional_counter_is_none_not_an_error`, `mean_base_of_a_hybrid_cpu`, `a_failing_field_is_reported_once` | `crates/systempulse-core/src/collect/cpu.rs` | Orden numérico de las instancias de PDH (`0,10` después de `0,2`), recorte a 0–100, validación de MHz (0 o negativo = `None`), uso con `% Processor Time`, contador de frecuencia inexistente = `None` (no error), media de bases de una CPU híbrida y un solo `warn!` por campo que falla |
+| `filetime_halves_are_joined`, `usage_is_the_non_idle_share_of_kernel_plus_user`, `fully_idle_and_fully_busy`, `no_elapsed_time_is_not_a_value`, `a_counter_going_backwards_is_not_a_value`, `idle_larger_than_total_is_not_a_value`, `real_times_only_move_forward` | `crates/systempulse-core/src/collect/systimes.rs` | Respaldo `GetSystemTimes` (tarea 3.10): uso = no ocioso ÷ (kernel + usuario); 0 % y 100 %; sin delta, con un contador que retrocede o con más tiempo ocioso que total = `None`; lectura **real** que solo avanza |
+| `pdh_wins_and_the_fallback_only_fills_gaps`, `pdh_and_system_times_agree` | `crates/systempulse-core/src/collect/cpu.rs` | `choose_total` en las 4 combinaciones (PDH siempre gana); concordancia **real** de PDH y `GetSystemTimes` en los mismos intervalos, 10 muestras en reposo y 10 con la mitad de los procesadores ocupados: mediana de la diferencia ≤ 2 y percentil 90 ≤ 5 puntos (robusto a un valor atípico suelto con batería) |
+| `cpu_usage_source_serializes_as_camel_case_string` | `crates/systempulse-core/src/model/mod.rs` | `totalSource` llega como `"pdh"` o `"systemTimes"` |
 | `cpu_collector_reads_real_metrics`, `consecutive_samples_keep_producing_values`, `static_info_describes_this_machine` | `crates/systempulse-core/tests/cpu.rs` (integración) | Criterio de la 2.3 con datos **reales**: uso en 0–100, un valor por procesador lógico (= `available_parallelism`), frecuencias efectiva y nominal > 0, nominal ≤ base, físicos ≤ lógicos, base = mayor base por núcleo |
 | `performance_info_is_consistent`, `page_files_fit_inside_the_commit_limit`, `pages_are_converted_to_bytes_without_overflow` | `crates/systempulse-core/src/collect/psapi.rs` | `GetPerformanceInfo` y `EnumPageFilesW` reales: página de 4 KiB, disponible ≤ total, commit ≤ límite, límite ≥ RAM, paginación dentro del límite; conversión de páginas a bytes sin desbordamiento |
 | `collects_consistent_values` | `crates/systempulse-core/src/collect/memory.rs` | Usada + disponible = total, commit ≤ límite, paginación usada ≤ tamaño |
@@ -139,7 +142,7 @@ Cada recolector (2.3–2.7) se contrasta con el Administrador de tareas (RNF-03:
 
 | Herramienta | Para qué |
 | --- | --- |
-| `cargo run -p systempulse-core --example cpu_probe -- 30` | Lo que mide el recolector real, una vez por segundo: uso, velocidad nominal, efectiva (estimada) y uso por núcleo |
+| `cargo run -p systempulse-core --example cpu_probe -- 30 [intervalo_ms]` | Lo que mide el recolector real, una vez por segundo (o con el intervalo dado): uso con su fuente (`pdh` o `respaldo`), velocidad nominal, efectiva (estimada) y uso por núcleo. Al final, cuántas muestras salieron de cada fuente y cuántas sin valor |
 | `scripts/cpu-load.ps1` | Carga estable: un proceso con N hilos en bucle en una ventana **visible**, que termina sola. Los `Start-Job` corren en procesos ocultos que Windows rebaja: su carga se caía a los ~28 s |
 | `scripts/cpu-compare.ps1` | Todos los contadores candidatos de la misma muestra PDH, con contador `[ss/total s]`, fase de estabilización, avisos visuales y sonoros para las capturas, y CSV |
 | `cargo run -p systempulse-core --example memory_probe -- 5` | Lo que mide el recolector de memoria; con `--raw`, una línea `clave=bytes` para scripts |
@@ -347,6 +350,45 @@ Resultados del 2026-12-14 (i7-1255U, Windows 11 Home 26300, **con batería** al 
 - **Criterion repite el ciclo sin pausa**, con cachés calientes y la CPU a frecuencia alta. A 1 Hz cada ciclo arranca en frío y cuesta más: la medición del ADR 0006, una muestra por segundo, dio ~2,7 ms sin procesos y ~7,7 ms con procesos. Ambas cifras cumplen el criterio con margen, así que no hace falta ajustarlo.
 - **Los procesos son ~75 % del ciclo,** y la red es lo más caro del resto (`GetIfTable2` devuelve todas las interfaces, también las virtuales que luego se filtran). Por eso los procesos solo se recolectan con suscriptores (tarea 2.9).
 - **Para comparar en el futuro,** usar las mismas condiciones. Criterion guarda la última ejecución en `target/criterion` e informa del cambio respecto a ella.
+
+### Respaldo del uso de CPU con `GetSystemTimes` (tarea 3.10)
+
+```powershell
+cargo test -p systempulse-core --lib pdh_and_system_times_agree
+cargo run --release -p systempulse-core --example cpu_probe -- 300          # 300 muestras a 1 s
+cargo run --release -p systempulse-core --example cpu_probe -- 300 300      # 300 muestras a 300 ms
+```
+
+**Concordancia** con ambas fuentes válidas (2026-12-14, enchufado, plan Balanced). Se tomaron 3 tandas de la prueba `pdh_and_system_times_agree`, cada una con 10 muestras de 400 ms en reposo y 10 con 6 hilos ocupados:
+
+| Tanda | Diferencia media | Máxima |
+| --- | --- | --- |
+| 1 | 0,73 puntos | 2,03 |
+| 2 | 0,85 puntos | 1,80 |
+| 3 | 0,60 puntos | 1,41 |
+
+**Con batería, la concordancia empeora y aparecen valores atípicos.** En 15 tandas más (mismo día, 85 %):
+- Diferencia media: 0,9–1,75 puntos.
+- Máxima: en la mayoría de las tandas, entre 2 y 5 puntos.
+- Tres muestras sueltas se separaron mucho más: 17,5, 9,1 y 7,1 puntos.
+
+Una primera versión de la prueba exigía media ≤ 2 y máxima ≤ 5, y falló una vez (con batería) al pasar los checks. Por eso ahora exige **mediana ≤ 2 y percentil 90 ≤ 5**: sigue fallando si las fuentes discrepan de forma sistemática, pero no por un valor atípico aislado. Con ese criterio, 0 fallos en 8 ejecuciones completas con batería.
+
+**Qué no se sabe:** cuál de las dos fuentes acierta en esas muestras atípicas. Es coherente con el hallazgo de que la base de tiempo de PDH se descontrola con batería, lo que podría dar un valor de PDH «válido» pero distorsionado. Pero no se ha comprobado con una tercera fuente. Enchufado no se vio ninguno.
+
+**Con batería** (mismo día, 85 %, plan Balanced):
+
+| Corrida | Uso total de PDH | Del respaldo | Sin valor | Muestras con algún núcleo sin valor |
+| --- | --- | --- | --- | --- |
+| 300 × 1 s | 300 | 0 | **0** | 25 (8 %) |
+| 300 × 300 ms | 299 | 1 | **0** | 2 |
+
+- **Se cumple el criterio de la 3.10:** con batería, el uso total no quedó sin valor en ninguna de las 600 lecturas.
+- **El respaldo actuó una vez en condiciones reales.** En ese ciclo, PDH no dio ni el total ni el uso por núcleo (la lista llegó vacía), y `GetSystemTimes` sí dio el total (8,2 %).
+- **Hoy los fallos del total en PDH fueron mucho más raros** que en el hallazgo inicial (1 de 600 frente al 4–8 %). La frecuencia del fallo varía de un día a otro.
+- **Los huecos por núcleo siguen ahí,** y son más frecuentes que los del total: algún núcleo sin valor en el 8 % de las muestras a 1 s. No tienen respaldo, así que la UI debe dibujarlos como huecos.
+- **Enchufado, el resultado frente al Administrador de tareas no cambia por construcción:** si PDH es válido, el valor es el de PDH (`pdh_wins_and_the_fallback_only_fills_gaps`). Por eso no se repitió `cpu-compare.ps1`, que mide los contadores PDH directamente.
+
 ### Pruebas manuales del cierre de la Fase 2
 
 #### Pendrive USB (tarea 2.5)

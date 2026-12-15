@@ -3,6 +3,7 @@
 //! | Métrica | Fuente |
 //! | --- | --- |
 //! | Uso total y por procesador lógico | PDH `Processor Information\% Processor Time`, recortado a 0–100 |
+//! | Uso total, respaldo (tarea 3.10) | `GetSystemTimes` (ver [`systimes`](super::systimes)), solo si PDH no da un valor válido |
 //! | Frecuencia nominal | PDH `Processor Information(_Total)\Processor Frequency` |
 //! | Frecuencia efectiva (estimada) | PDH `% Processor Performance` (`_Total`) × **media** de las bases por núcleo |
 //! | Base por núcleo | `CallNtPowerInformation` → `MaxMhz` (ver [`power`](super::power)) |
@@ -19,14 +20,21 @@
 //! la CPU entre 950 y 2200 MHz). La efectiva es una **estimación** a partir del
 //! rendimiento medio; sirve como indicio de turbo o throttling, no como medida
 //! exacta del reloj, y no se ha contrastado con una herramienta externa.
+//!
+//! **Respaldo del uso total:** con batería, PDH no da un uso válido en el 4–8 %
+//! de las lecturas. `GetSystemTimes` se lee en **todos** los ciclos, aunque PDH
+//! funcione, para que su lectura anterior cubra el mismo intervalo; si PDH
+//! falla, el total sale de ahí y `total_source` lo indica. El uso por
+//! procesador lógico no tiene respaldo: en esos ciclos sigue con huecos.
 
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use super::pdh::{CounterId, PdhQuery};
 use super::power::processor_base_mhz;
+use super::systimes::{SystemTimes, usage_pct};
 use super::{Collector, SampleContext};
 use crate::error::CollectError;
-use crate::model::CpuMetrics;
+use crate::model::{CpuMetrics, CpuUsageSource};
 
 const TOTAL_TIME: &str = r"\Processor Information(_Total)\% Processor Time";
 const CORE_TIME: &str = r"\Processor Information(*)\% Processor Time";
@@ -48,6 +56,8 @@ pub struct CpuCollector {
     total_frequency: Option<CounterId>,
     /// Media de las bases por núcleo, para la frecuencia efectiva.
     mean_base_mhz: Option<f64>,
+    /// Lectura anterior de `GetSystemTimes`, para el respaldo del uso total.
+    prev_times: Option<SystemTimes>,
     /// Campos que fallaron en la muestra anterior: así un contador roto deja un
     /// solo `warn!` en el log, no uno por segundo.
     failing: Failing,
@@ -55,7 +65,9 @@ pub struct CpuCollector {
 
 #[derive(Debug, Default)]
 struct Failing {
+    /// Sin uso total ni de PDH ni del respaldo.
     total: bool,
+    system_times: bool,
     per_core: bool,
     effective: bool,
     nominal: bool,
@@ -84,6 +96,13 @@ impl CpuCollector {
             }
         };
         query.collect()?;
+        let mut failing = Failing::default();
+        // Primera lectura del respaldo, en el mismo instante que la de PDH.
+        let prev_times = report(
+            "respaldo GetSystemTimes",
+            &mut failing.system_times,
+            SystemTimes::read(),
+        );
         Ok(Self {
             query,
             total_time,
@@ -91,8 +110,47 @@ impl CpuCollector {
             total_performance,
             total_frequency,
             mean_base_mhz,
-            failing: Failing::default(),
+            prev_times,
+            failing,
         })
+    }
+
+    /// Uso total según PDH y según `GetSystemTimes`, para el intervalo que
+    /// termina en la última `query.collect()`. Lee el respaldo siempre, aunque
+    /// PDH sea válido, para que su lectura anterior siga al día.
+    fn total_candidates(&mut self) -> (Option<f32>, Option<f32>) {
+        let current = report(
+            "respaldo GetSystemTimes",
+            &mut self.failing.system_times,
+            SystemTimes::read(),
+        );
+        let fallback = self
+            .prev_times
+            .zip(current)
+            .and_then(|(prev, current)| usage_pct(prev, current))
+            .and_then(to_pct);
+        self.prev_times = current;
+
+        let pdh = match self.query.value(self.total_time) {
+            Ok(value) => value.and_then(to_pct),
+            Err(err) => {
+                // Con batería pasa cada pocos segundos: si el respaldo cubre el
+                // hueco no merece un `warn!` (ver `choose_total`).
+                debug!(%err, "PDH sin uso total válido en este ciclo");
+                None
+            }
+        };
+        (pdh, fallback)
+    }
+}
+
+/// Elige el uso total: PDH siempre que sea válido; si no, el respaldo; si
+/// tampoco hay respaldo, `None`.
+fn choose_total(pdh: Option<f32>, fallback: Option<f32>) -> (Option<f32>, Option<CpuUsageSource>) {
+    match (pdh, fallback) {
+        (Some(pct), _) => (Some(pct), Some(CpuUsageSource::Pdh)),
+        (None, Some(pct)) => (Some(pct), Some(CpuUsageSource::SystemTimes)),
+        (None, None) => (None, None),
     }
 }
 
@@ -103,13 +161,17 @@ impl Collector for CpuCollector {
         // Si no se puede tomar la muestra, no hay ninguna métrica: es un `Err`.
         self.query.collect()?;
 
-        let total_pct = report(
-            "uso total de CPU",
-            &mut self.failing.total,
-            self.query.value(self.total_time),
-        )
-        .flatten()
-        .and_then(to_pct);
+        let (pdh, fallback) = self.total_candidates();
+        let (total_pct, total_source) = choose_total(pdh, fallback);
+        if total_source == Some(CpuUsageSource::SystemTimes) {
+            debug!("uso total de CPU tomado del respaldo GetSystemTimes");
+        }
+        // Solo se avisa si no hay uso total de ninguna de las dos fuentes.
+        let total_result = total_pct.ok_or(CollectError::Unavailable {
+            what: "uso total de CPU",
+            reason: "ni PDH ni GetSystemTimes dieron un valor válido".to_owned(),
+        });
+        report("uso total de CPU", &mut self.failing.total, total_result);
 
         let per_core_pct = report(
             "uso por procesador lógico",
@@ -152,6 +214,7 @@ impl Collector for CpuCollector {
 
         Ok(CpuMetrics {
             total_pct,
+            total_source,
             per_core_pct,
             nominal_freq_mhz,
             effective_freq_mhz,
@@ -310,6 +373,83 @@ mod tests {
         let mean = mean_base_mhz(&bases).unwrap();
         assert!((mean - 1_366.67).abs() < 0.01, "{mean}");
         assert_eq!(mean_base_mhz(&[]), None);
+    }
+
+    #[test]
+    fn pdh_wins_and_the_fallback_only_fills_gaps() {
+        use CpuUsageSource::{Pdh, SystemTimes};
+        assert_eq!(
+            choose_total(Some(40.0), Some(42.0)),
+            (Some(40.0), Some(Pdh))
+        );
+        assert_eq!(choose_total(Some(40.0), None), (Some(40.0), Some(Pdh)));
+        assert_eq!(
+            choose_total(None, Some(42.0)),
+            (Some(42.0), Some(SystemTimes))
+        );
+        assert_eq!(choose_total(None, None), (None, None));
+    }
+
+    /// Mide la diferencia entre PDH y `GetSystemTimes` en los mismos intervalos,
+    /// en reposo y con la mitad de los procesadores lógicos ocupados.
+    #[test]
+    fn pdh_and_system_times_agree() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Duration;
+
+        const SAMPLES: usize = 10;
+        const INTERVAL: Duration = Duration::from_millis(400);
+
+        fn sample(cpu: &mut CpuCollector, diffs: &mut Vec<f32>) {
+            std::thread::sleep(INTERVAL);
+            cpu.query.collect().unwrap();
+            // Con batería PDH puede no dar valor: esa muestra no cuenta.
+            if let (Some(pdh), Some(fallback)) = cpu.total_candidates() {
+                diffs.push((pdh - fallback).abs());
+            }
+        }
+
+        let mut cpu = CpuCollector::new().unwrap();
+        let mut diffs = Vec::new();
+        for _ in 0..SAMPLES {
+            sample(&mut cpu, &mut diffs);
+        }
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let busy = std::thread::available_parallelism().map_or(2, |n| n.get() / 2);
+        let workers: Vec<_> = (0..busy)
+            .map(|_| {
+                let stop = Arc::clone(&stop);
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+            })
+            .collect();
+        for _ in 0..SAMPLES {
+            sample(&mut cpu, &mut diffs);
+        }
+        stop.store(true, Ordering::Relaxed);
+        for worker in workers {
+            worker.join().unwrap();
+        }
+
+        assert!(diffs.len() >= SAMPLES, "pocas muestras válidas: {diffs:?}");
+        diffs.sort_by(f32::total_cmp);
+        let median = diffs[diffs.len() / 2];
+        let p90 = diffs[diffs.len() * 9 / 10];
+        // Medido en el i7-1255U (docs/TESTING.md): enchufado, media 0,6–0,85 y
+        // máxima ≤ 2 puntos; con batería, media 0,9–1,75 y alguna muestra
+        // suelta de hasta 17 puntos (la base de tiempo de PDH falla con
+        // batería). Mediana y percentil 90 miden la concordancia normal sin
+        // que un valor atípico aislado haga fallar la prueba.
+        assert!(
+            median <= 2.0 && p90 <= 5.0,
+            "{} muestras; mediana {median:.2}, percentil 90 {p90:.2} puntos: {diffs:?}",
+            diffs.len()
+        );
     }
 
     #[test]

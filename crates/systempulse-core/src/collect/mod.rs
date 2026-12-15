@@ -28,6 +28,8 @@ mod psapi;
 mod rate;
 #[cfg(windows)]
 mod static_info;
+#[cfg(windows)]
+mod systimes;
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 

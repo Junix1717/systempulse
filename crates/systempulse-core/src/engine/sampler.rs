@@ -399,7 +399,7 @@ mod tests {
     use std::sync::atomic::AtomicU32;
 
     use super::*;
-    use crate::model::{CpuMetrics, MemoryMetrics};
+    use crate::model::{CpuMetrics, CpuUsageSource, MemoryMetrics};
 
     /// Fuente de prueba: cuenta sus llamadas, puede fallar en algunas y
     /// tardar un tiempo fijo. Si el ciclo pide procesos, cuenta esa
@@ -437,6 +437,7 @@ mod tests {
             ts_ms,
             cpu: CpuMetrics {
                 total_pct: Some(call as f32),
+                total_source: Some(CpuUsageSource::Pdh),
                 per_core_pct: vec![],
                 nominal_freq_mhz: None,
                 effective_freq_mhz: None,
