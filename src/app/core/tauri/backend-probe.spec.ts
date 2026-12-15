@@ -2,7 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { Channel } from '@tauri-apps/api/core';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 
+import type { Snapshot } from '../generated/Snapshot';
 import { BackendProbe } from './backend-probe';
+import { TEST_STATIC_INFO, testSnapshot } from './testing';
 
 // `mockIPC` sustituye al backend real solo dentro de estas pruebas (test double):
 // la app nunca usa datos simulados (regla 7 del brief).
@@ -16,27 +18,33 @@ describe('BackendProbe', () => {
 
   afterEach(() => clearMocks());
 
-  it('stores the ping response and updates the tick from the channel', async () => {
-    let channel: Channel<number> | undefined;
+  it('loads the static info and receives snapshots through the channel', async () => {
+    let channel: Channel<Snapshot> | undefined;
+    let topics: unknown;
     mockIPC((cmd, payload) => {
-      if (cmd === 'ping') return 'pong · systempulse-core 0.1.0';
-      if (cmd === 'start_heartbeat') {
-        channel = (payload as { onTick: Channel<number> }).onTick;
-        return null;
+      if (cmd === 'get_static_info') return TEST_STATIC_INFO;
+      if (cmd === 'subscribe') {
+        const args = payload as { topics: unknown; onSnapshot: Channel<Snapshot> };
+        topics = args.topics;
+        channel = args.onSnapshot;
+        return 7;
       }
       throw new Error(`comando inesperado: ${cmd}`);
     });
 
     await probe.start();
 
-    expect(probe.pong()).toBe('pong · systempulse-core 0.1.0');
+    expect(probe.staticInfo()).toEqual(TEST_STATIC_INFO);
+    expect(probe.streamId()).toBe(7);
     expect(probe.error()).toBeNull();
+    expect(topics).toEqual([]);
     expect(channel).toBeInstanceOf(Channel);
 
     // Simula dos mensajes del backend por el canal.
-    channel?.onmessage(0);
-    channel?.onmessage(1);
-    expect(probe.tick()).toBe(1);
+    channel?.onmessage(testSnapshot(10));
+    channel?.onmessage(testSnapshot(12.5));
+    expect(probe.received()).toBe(2);
+    expect(probe.snapshot()?.cpu.totalPct).toBe(12.5);
   });
 
   it('exposes an error when the backend rejects the call', async () => {
@@ -47,6 +55,7 @@ describe('BackendProbe', () => {
     await probe.start();
 
     expect(probe.error()).toBe('backend caído');
-    expect(probe.pong()).toBeNull();
+    expect(probe.staticInfo()).toBeNull();
+    expect(probe.streamId()).toBeNull();
   });
 });

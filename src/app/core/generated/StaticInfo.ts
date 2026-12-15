@@ -34,4 +34,10 @@ perCoreBaseMhz: Array<number>,
 /**
  * Versión de Windows, por ejemplo `Windows 11 Home 26300`.
  */
-osVersion: string | null, hostname: string | null, totalMemoryBytes: number, };
+osVersion: string | null, hostname: string | null, totalMemoryBytes: number, 
+/**
+ * Momento del arranque de Windows, en milisegundos Unix UTC (con precisión
+ * de segundos). La UI calcula el tiempo encendido (*uptime*) restándolo de
+ * la hora actual. `None` si no se pudo leer.
+ */
+bootTimeMs: number | null, };

@@ -1,0 +1,112 @@
+//! Estado de la telemetría: el sampler y los streams hacia la ventana (tarea 3.11).
+//!
+//! Solo une piezas del núcleo con Tauri: la lógica de los streams vive en
+//! `systempulse_core::engine::stream` (ADR 0001).
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use systempulse_core::engine::{
+    Sampler, SamplerConfig, SinkClosed, SnapshotSink, StreamHub, SystemSource,
+};
+use systempulse_core::model::{Snapshot, StaticInfo};
+use tauri::ipc::Channel;
+
+/// El sampler y su repartidor de streams, mientras la app está en marcha.
+pub struct Running {
+    pub sampler: Sampler,
+    pub hub: StreamHub,
+}
+
+/// Estado que Tauri inyecta en los comandos (`State<Telemetry>`).
+///
+/// El `Mutex<Option<…>>` permite **sacar** el sampler al salir de la app
+/// (`RunEvent::Exit`) para apagarlo en orden. Los comandos lo bloquean solo lo
+/// que dura cada llamada; el hilo de reparto nunca lo toca.
+pub struct Telemetry {
+    running: Mutex<Option<Running>>,
+    /// Datos fijos del equipo, leídos una vez al arrancar.
+    static_info: Result<StaticInfo, String>,
+}
+
+impl Telemetry {
+    /// Arranca el sampler con los recolectores reales y lee los datos fijos.
+    ///
+    /// Si el sampler no arranca, la app sigue abierta (para poder mostrar el
+    /// error) y los comandos lo devuelven.
+    pub fn start() -> Self {
+        let running = Sampler::spawn(SamplerConfig::default(), SystemSource::new)
+            .and_then(|sampler| {
+                let hub = StreamHub::spawn(&sampler)?;
+                Ok(Running { sampler, hub })
+            })
+            .inspect_err(|err| tracing::error!(%err, "no se pudo arrancar el sampler"))
+            .ok();
+        let static_info = systempulse_core::collect::static_info().map_err(|err| {
+            tracing::error!(%err, "sin datos fijos del equipo");
+            err.to_string()
+        });
+        Self {
+            running: Mutex::new(running),
+            static_info,
+        }
+    }
+
+    pub fn static_info(&self) -> Result<StaticInfo, String> {
+        self.static_info.clone()
+    }
+
+    /// Ejecuta `f` con el sampler en marcha, o devuelve un error si no lo está.
+    pub fn with_running<T>(&self, f: impl FnOnce(&Running) -> T) -> Result<T, String> {
+        self.lock()
+            .as_ref()
+            .map(f)
+            .ok_or_else(|| "el motor de muestreo no está en marcha".to_owned())
+    }
+
+    /// Cierra todos los streams: la página se recargó o navegó, así que nadie
+    /// escucha ya los canales anteriores (`Channel::send` no lo detecta).
+    pub fn close_all_streams(&self) {
+        if let Some(running) = self.lock().as_ref() {
+            running.hub.close_all();
+        }
+    }
+
+    /// Apagado ordenado: cierra los streams, detiene el sampler y espera al
+    /// hilo de reparto. Llamarlo dos veces no hace nada.
+    pub fn shutdown(&self) {
+        let Some(Running { sampler, hub }) = self.lock().take() else {
+            return;
+        };
+        let streams = hub.close_all();
+        let stats = sampler.stats();
+        sampler.shutdown();
+        hub.join();
+        tracing::info!(
+            streams,
+            cycles = stats.cycles,
+            failed = stats.failed,
+            skipped = stats.skipped,
+            "telemetría detenida en orden"
+        );
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<Running>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Un `tauri::ipc::Channel` como destino de un stream del núcleo.
+///
+/// Ojo: `Channel::send` sigue devolviendo `Ok` tras recargar la página, así que
+/// [`SinkClosed`] solo llega si falla la serialización o el webview ya no
+/// existe; la cancelación real es `unsubscribe` o la recarga.
+pub struct ChannelSink(pub Channel<Snapshot>);
+
+impl SnapshotSink for ChannelSink {
+    fn send(&self, snapshot: &Snapshot) -> Result<(), SinkClosed> {
+        self.0.send(snapshot.clone()).map_err(|err| {
+            tracing::debug!(%err, channel = self.0.id(), "no se pudo enviar el snapshot");
+            SinkClosed
+        })
+    }
+}

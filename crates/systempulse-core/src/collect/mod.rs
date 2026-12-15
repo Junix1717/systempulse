@@ -145,7 +145,13 @@ impl SampleContext {
 /// El resto del [`Snapshot`](crate::model::Snapshot) (CPU, memoria, discos y
 /// red) se recolecta siempre: cuesta ~3 ms por ciclo y lo necesitan el
 /// historial y la vista general.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// En el IPC viaja en `camelCase` (`"processes"`): el frontend lo usa en `subscribe`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub enum Topic {
     /// La lista de procesos (~5 ms por ciclo, la parte más cara: ADR 0006).
     Processes,

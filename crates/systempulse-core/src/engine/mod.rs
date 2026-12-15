@@ -11,7 +11,9 @@
 //! - se **publica** por un canal `tokio::sync::broadcast` (la UI, el escritor de
 //!   SQLite…, cada uno con su receptor: [`Sampler::subscribe`]);
 //! - se guarda en un **ring buffer** con los últimos N (por defecto 300, 5 min a
-//!   1 s; [ADR 0006]) para que las vistas no arranquen vacías: [`Sampler::recent`].
+//!   1 s; [ADR 0006]) para que las vistas no arranquen vacías: [`Sampler::recent`];
+//! - el [`StreamHub`] lo reparte entre los streams de la UI (tarea 3.11), cada
+//!   uno con cancelación explícita y con procesos solo si los pidió.
 //!
 //! **Temporización por plazo fijo:** el ciclo N empieza en `t0 + N·intervalo`, no
 //! tras un `sleep(intervalo)`, así que el retraso de un ciclo no se arrastra a
@@ -26,6 +28,7 @@ mod ring;
 mod sampler;
 #[cfg(windows)]
 mod source;
+mod stream;
 
 use std::time::Duration;
 
@@ -33,6 +36,7 @@ pub use crate::collect::{Topic, Topics};
 pub use sampler::{Sampler, SamplerStats, TopicSubscription};
 #[cfg(windows)]
 pub use source::SystemSource;
+pub use stream::{SinkClosed, SnapshotSink, StreamHub, StreamId};
 
 /// Intervalo de muestreo por defecto (ADR 0006).
 pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(1);

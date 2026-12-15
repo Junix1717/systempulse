@@ -92,6 +92,8 @@ Se mantienen los ID de PHASE0 (3.1–3.9), porque otros documentos los citan: po
 
     Así se prueba sin Tauri.
   - Una recarga de la página invalida todas las suscripciones anteriores (contador de generación, como el heartbeat).
+
+    > **Al implementarlo (3.11):** en lugar de una tarea tokio por suscripción, un solo hilo de reparto (`StreamHub`) atiende todos los streams, sin añadir features de tokio; y la recarga se detecta con `Builder::on_page_load` (`PageLoadEvent::Started`), que cierra todos los streams, en lugar de un contador de generación. El efecto es el mismo. Detalle en `docs/ARCHITECTURE.md`.
   - Se añade `boot_time_ms` a `StaticInfo` para el uptime.
 - **3.12 Intervalo en caliente.**
   - El sampler recibe el intervalo por `tokio::sync::watch`. Al cambiarlo, reinicia `t0` en el siguiente ciclo, sin reiniciar el hilo ni los recolectores.
@@ -183,7 +185,7 @@ Reglas:
 ## 8. Estrategia de actualización en tiempo real
 
 ```text
-Sampler (hilo, 1 Hz) ──broadcast──► stream por suscripción (núcleo, tarea tokio)
+Sampler (hilo, 1 Hz) ──broadcast──► StreamHub (núcleo, un hilo para todos los streams)
                                         │  quita procesos si no se pidieron
                                         │  ignora Lagged, cancelable
                                         ▼
