@@ -37,10 +37,13 @@
         >
           <sp-icon [name]="section.icon" />
           @if (!collapsed()) {
-            <span class="sidebar__label">{{ section.label }}</span>
-            @if (section.comingIn) {
-              <span class="sp-badge">Próximamente</span>
-            }
+            <span class="sidebar__text">
+              <span class="sidebar__label">{{ section.label }}</span>
+              <!-- Debajo del nombre: al lado, en 220 px, lo recortaba («Diag…»). -->
+              @if (section.comingIn; as comingIn) {
+                <span class="sidebar__soon">Próximamente · {{ comingIn }}</span>
+              }
+            </span>
           }
         </a>
       </li>

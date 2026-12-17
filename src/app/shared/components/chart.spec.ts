@@ -88,6 +88,15 @@ describe('Chart', () => {
     expect(option().series[0].showSymbol).toBe(false);
   });
 
+  it('marks the flagged samples, but not the gaps', async () => {
+    await render([1, 2, 3], [{ ...cpu([5, null, 7]), marked: [false, true, true] }]);
+    const data = option().series[0].data as unknown[];
+    expect(data[0]).toEqual([1, 5]);
+    expect(data[1]).toEqual([2, null]);
+    expect(data[2]).toMatchObject({ value: [3, 7], symbol: 'emptyCircle' });
+    expect(option().series[0].showSymbol).toBe(true);
+  });
+
   it('shows only the time window, ending at the newest sample', async () => {
     await render([0, 50_000, 100_000], [cpu([1, 2, 3])]);
     expect(option().xAxis).toMatchObject({ min: 40_000, max: 100_000 });

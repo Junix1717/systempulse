@@ -51,7 +51,7 @@ describe('Shell', () => {
     const { shell } = await setup('/gpu');
     const gpu = shell.querySelector('[data-testid="nav-gpu"]');
     expect(gpu?.classList).toContain('sidebar__link--soon');
-    expect(gpu?.textContent).toContain('Próximamente');
+    expect(gpu?.textContent).toContain('Próximamente · v0.3');
     expect(shell.querySelector('sp-coming-soon-page')?.textContent).toContain('v0.3');
     expect(shell.querySelectorAll('.sidebar__link--soon').length).toBe(4);
   });

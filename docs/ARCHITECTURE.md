@@ -76,11 +76,12 @@ Hexagonal ligera en tres capas:
 | `SeriesBuffer` (circular, `Float64Array`, huecos como `NaN`) y `SeriesGroup` (series con eje de tiempo común; las de dispositivos que desaparecen se descartan al salir de la ventana) | `app/core/series/` | ✅ Tarea 3.3 |
 | Tipos generados con `ts-rs` (uno por archivo: `Snapshot.ts`, `CpuMetrics.ts`…) | `app/core/generated/` | ✅ Tarea 2.1. Los escribe `cargo test`; el CI falla si están desactualizados. Fuera de ESLint y Prettier |
 | Shell: barra lateral con las 11 secciones (`sections.ts`), plegable (botón y `matchMedia` < 1100 px), atajos `Ctrl+1…7` y `<router-outlet>` del contenido | `app/layout/` | ✅ Tarea 3.2 |
-| Rutas hijas del shell, cada una con carga diferida: `overview` (sonda provisional hasta la 3.5), `cpu`, `memory`, `storage`, `network`, `processes`, `settings` (provisionales con `PendingView`) y las 4 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
+| Rutas hijas del shell, cada una con carga diferida: `overview`, `cpu`, `memory`, `storage`, `network`, `processes`, `settings` (provisionales con `PendingView`) y las 4 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
 | Iconos (`<sp-icon>`, trazados de Fluent UI System Icons, MIT) y `PendingView` | `app/shared/icons/`, `app/shared/components/` | ✅ Tarea 3.2 |
 | Formatos de métricas (funciones puras y pipes) y componentes SVG: `sp-metric-card`, `sp-sparkline`, `sp-gauge`, `sp-core-grid`, `sp-unavailable`. Reciben valores por `input`; ninguno conoce los stores | `app/shared/pipes/`, `app/shared/components/` | ✅ Tarea 3.4 |
 | `sp-chart` (una instancia de ECharts por gráfico, actualizada con `setOption` y liberada al destruirlo; ECharts solo se importa en `echarts.ts`) y `sp-data-table` (scroll virtual de la CDK) | `app/shared/components/` | ✅ Tarea 3.4 |
 | Vista general: tarjetas de CPU, memoria, disco y red, y datos del equipo; lee los stores, sin suscripción propia | `app/features/overview/` | ✅ Tarea 3.5 |
+| Vistas CPU y Memoria: cifras, gráfico de 60 s o 5 min (`sp-window-toggle`), uso por procesador lógico y marca de las muestras de respaldo (serie `cpu.fallback`); disposición común en `_view-page.scss` | `app/features/cpu/`, `app/features/memory/` | ✅ Tarea 3.6 (primer PR) |
 | Resto de vistas con datos | `features/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend

@@ -1,0 +1,67 @@
+<header class="page__header">
+  <h1 class="sp-title">CPU</h1>
+  @if (info(); as info) {
+    <p class="sp-caption" data-testid="cpu-model">{{ info.cpuModel }}</p>
+  }
+</header>
+
+@if (streamError(); as error) {
+  <p class="sp-panel page__error" data-testid="cpu-error">No llegan datos en vivo: {{ error }}</p>
+}
+
+<section class="sp-panel" aria-label="Datos de la CPU">
+  <dl class="page__facts">
+    @for (fact of facts(); track fact.id) {
+      <div [attr.data-testid]="'fact-' + fact.id">
+        <dt class="sp-label">{{ fact.label }}</dt>
+        <dd class="page__fact-value sp-numeric">
+          @if (fact.value; as value) {
+            {{ value }}
+          } @else {
+            <sp-unavailable [reason]="fact.reason" />
+          }
+        </dd>
+        @if (fact.note; as note) {
+          <dd class="sp-caption">{{ note }}</dd>
+        }
+      </div>
+    }
+  </dl>
+</section>
+
+<section class="sp-panel" aria-labelledby="cpu-usage">
+  <div class="page__panel-header">
+    <h2 id="cpu-usage" class="sp-subtitle">Uso total</h2>
+    <sp-window-toggle label="Tiempo que muestra el gráfico" [(value)]="windowMs" />
+  </div>
+  <sp-chart
+    data-testid="cpu-chart"
+    label="Uso total de la CPU"
+    [times]="history().times"
+    [series]="history().series"
+    [scale]="scale"
+    [windowMs]="windowMs()"
+  />
+  @if (fallbackCount(); as count) {
+    <p class="sp-caption" data-testid="cpu-fallback">
+      <span class="page__mark" aria-hidden="true"></span>
+      {{ count === 1 ? '1 muestra' : count + ' muestras' }} con círculo: Windows no dio un valor
+      válido en el contador habitual (PDH) y el uso salió de GetSystemTimes.
+    </p>
+  }
+</section>
+
+<section class="sp-panel" aria-labelledby="cpu-cores">
+  <h2 id="cpu-cores" class="sp-subtitle">Uso por procesador lógico</h2>
+  @if (latest()?.cpu?.perCorePct?.length === 0) {
+    <p class="sp-caption" data-testid="cpu-cores-missing">
+      Windows no dio el uso por núcleo en esta muestra (pasa a ratos con batería).
+    </p>
+  }
+  <sp-core-grid
+    class="page__cores"
+    [usage]="latest()?.cpu?.perCorePct ?? []"
+    [count]="coreCount()"
+    [baseMhz]="info()?.perCoreBaseMhz ?? []"
+  />
+</section>

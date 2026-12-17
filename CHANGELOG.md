@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Vistas CPU y Memoria: uso total con gráfico de 60 s o 5 min (las muestras de la fuente de respaldo se marcan), uso por procesador lógico con P/E, velocidad nominal y efectiva estimada, base por tipo de núcleo; memoria en uso, disponible, comprometida y archivo de paginación, con la diferencia con el Administrador de tareas explicada. Script `verify-cpu-memory.mjs`, que las compara con PDH y WMI, y opción `-View` de `measure-consumption.ps1` (tarea 3.6).
 - Vista general con datos reales: CPU, memoria, disco y red con su último minuto, y los datos del equipo (procesador, núcleos, Windows, tiempo encendido). Sustituye a la página provisional. Script `verify-overview.mjs`, y `measure-consumption.ps1` comprueba que la ventana esté a la vista mientras mide (tarea 3.5).
 - Componentes compartidos de la interfaz: tarjeta de métrica, minigráfico y anillo en SVG propio, cuadrícula de procesadores lógicos con etiqueta P/E y «—» con su motivo; formatos de tamaño, velocidad, bits/s, porcentaje, frecuencia y duración con las unidades del Administrador de tareas (tarea 3.4).
 - Gráfico de líneas sobre ECharts, con huecos visibles, eje redondeado en la unidad mostrada y colores del tema, y tabla virtualizada con orden y selección por teclado. Dependencias nuevas: `echarts` (Apache-2.0) y `@angular/cdk` (MIT) (tarea 3.4).
@@ -42,6 +43,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Corregido
 
+- En la barra lateral desplegada, «Próximamente» recortaba los nombres de Historial, Diagnóstico y Alertas. Ahora va debajo del nombre, con la versión en que llega la sección (tarea 3.6, antes de publicarse).
 - Con estilos globales, el *critical CSS* de Angular hacía que Tauri añadiera un nonce a `style-src` y el navegador bloqueara los estilos de los componentes en el build embebido. Se desactiva el *inlining* y `check-csp.mjs` lo comprueba (tarea 3.1, antes de publicarse).
 - Volver a la vista general abría otro stream de telemetría sin cerrar el anterior, y el backend enviaba a todos. Ahora hay una sola suscripción por página (tarea 3.2, antes de publicarse).
 - Cada recarga de la página dejaba un hilo de heartbeat huérfano, porque `Channel::send` sigue devolviendo `Ok` sin receptor. Ahora solo hay un heartbeat activo (tarea 1.7, antes de publicarse).

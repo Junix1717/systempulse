@@ -17,6 +17,9 @@
     bajo que el real: si baja del 80 % en alguna tanda, el script sale con 4.
     Con -KeepOnTop la ventana se queda encima de las demas mientras se mide, sin
     quitar el foco, para poder seguir usando el equipo.
+  - Vista: por defecto se mide la vista general. Con -View cpu (o memory...)
+    se abre esa vista antes del calentamiento, por CDP (scripts/open-view.mjs),
+    con el puerto de depuracion abierto solo en esa tanda.
   - Condiciones: exige el portatil enchufado (salvo -AllowBattery) y anota
     el plan y el modo de energia, que deben ser siempre los mismos.
 
@@ -35,7 +38,8 @@ param(
     [int]$MeasureSeconds = 120,
     [int]$Runs = 3,
     [switch]$AllowBattery,
-    [switch]$KeepOnTop
+    [switch]$KeepOnTop,
+    [string]$View = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -140,7 +144,18 @@ function Get-PowerConditions {
 }
 
 function Measure-Run([int]$index) {
+    if ($View) { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9334' }
     $app = Start-Process -FilePath $Exe -PassThru
+    if ($View) {
+        Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+        & node "$PSScriptRoot\open-view.mjs" 9334 $View | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Output "No se pudo abrir la vista '$View'."
+            [void]$app.CloseMainWindow()
+            if (-not $app.WaitForExit(10000)) { Stop-Process -Id $app.Id -Force }
+            exit 5
+        }
+    }
     Start-Sleep -Seconds $WarmupSeconds
 
     $app.Refresh()
@@ -216,6 +231,7 @@ Write-Output "Ejecutable:   $Exe ($([math]::Round((Get-Item $Exe).Length / 1MB, 
 Write-Output "Corriente:    $(if ($power.OnAc) { 'enchufado' } else { 'BATERIA' }) ($($power.Charge))"
 Write-Output "Plan:         $($power.Scheme)"
 Write-Output "Modo:         $($power.Mode)"
+Write-Output "Vista:        $(if ($View) { $View } else { 'overview' })"
 Write-Output "CPU logicas:  $logicalCpus"
 Write-Output "Metodo:       $Runs tandas; calentamiento $WarmupSeconds s; medicion $MeasureSeconds s; memoria cada $memSampleSeconds s"
 Write-Output ''
