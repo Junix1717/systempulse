@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Vistas Almacenamiento y Red: volúmenes con etiqueta, tipo, barra de capacidad (avisa por encima del 90 %), libre y actividad, y el gráfico del elegido; interfaces activas con adaptador, bajada y subida en bits/s, totales desde que se activaron y el gráfico de la elegida. Los pendrives aparecen y desaparecen sin recargar. Scripts `verify-storage-network.mjs` y `verify-removable.mjs` (tarea 3.6).
 - Vistas CPU y Memoria: uso total con gráfico de 60 s o 5 min (las muestras de la fuente de respaldo se marcan), uso por procesador lógico con P/E, velocidad nominal y efectiva estimada, base por tipo de núcleo; memoria en uso, disponible, comprometida y archivo de paginación, con la diferencia con el Administrador de tareas explicada. Script `verify-cpu-memory.mjs`, que las compara con PDH y WMI, y opción `-View` de `measure-consumption.ps1` (tarea 3.6).
 - Vista general con datos reales: CPU, memoria, disco y red con su último minuto, y los datos del equipo (procesador, núcleos, Windows, tiempo encendido). Sustituye a la página provisional. Script `verify-overview.mjs`, y `measure-consumption.ps1` comprueba que la ventana esté a la vista mientras mide (tarea 3.5).
 - Componentes compartidos de la interfaz: tarjeta de métrica, minigráfico y anillo en SVG propio, cuadrícula de procesadores lógicos con etiqueta P/E y «—» con su motivo; formatos de tamaño, velocidad, bits/s, porcentaje, frecuencia y duración con las unidades del Administrador de tareas (tarea 3.4).

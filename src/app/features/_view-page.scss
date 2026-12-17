@@ -61,3 +61,54 @@
 .page__error {
   color: var(--sp-danger);
 }
+
+.page__panel-title {
+  margin-bottom: var(--sp-space-2);
+}
+
+// Lista de dispositivos (volúmenes, interfaces de red): se elige uno para el gráfico.
+.page__devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--sp-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-space-2) var(--sp-space-3);
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-sm);
+  color: var(--sp-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sp-surface-hover);
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--sp-surface-selected);
+    border-color: var(--sp-accent);
+  }
+}
+
+.device__name {
+  overflow: hidden;
+  font-weight: var(--sp-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device__line {
+  font-size: var(--sp-text-sm);
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,71 @@
+<header class="page__header">
+  <h1 class="sp-title">Red</h1>
+  @if (totals(); as totals) {
+    <p class="sp-caption sp-numeric" data-testid="network-totals">
+      Todas las interfaces: bajada {{ totals.rx }} · subida {{ totals.tx }}
+    </p>
+  }
+</header>
+
+@if (streamError(); as error) {
+  <p class="sp-panel page__error" data-testid="network-error">
+    No llegan datos en vivo: {{ error }}
+  </p>
+}
+
+<section class="sp-panel" aria-labelledby="network-interfaces">
+  <h2 id="network-interfaces" class="sp-subtitle page__panel-title">Interfaces activas</h2>
+  @if (interfaces().length) {
+    <ul class="page__devices">
+      @for (item of interfaces(); track item.id) {
+        <li>
+          <button
+            type="button"
+            class="device"
+            [attr.data-testid]="'interface-' + item.id"
+            [attr.aria-pressed]="item.id === selected()"
+            (click)="selected.set(item.id)"
+          >
+            <span class="device__name" data-field="name">{{ item.name }}</span>
+            <span class="sp-caption" data-field="adapter">{{ item.adapter }}</span>
+            <span class="device__line sp-numeric">
+              Bajada: <span data-field="rx">{{ item.rx }}</span> · Subida:
+              <span data-field="tx">{{ item.tx }}</span>
+            </span>
+            <span class="device__line sp-caption sp-numeric">
+              Desde que se activó: <span data-field="received">{{ item.received }}</span> recibidos
+              · <span data-field="sent">{{ item.sent }}</span> enviados
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="sp-caption" data-testid="network-empty">
+      {{
+        waiting()
+          ? 'Esperando la primera muestra'
+          : 'Sin red activa: ninguna interfaz física está conectada'
+      }}
+    </p>
+  }
+</section>
+
+@if (selected()) {
+  <section class="sp-panel" aria-labelledby="network-traffic">
+    <div class="page__panel-header">
+      <h2 id="network-traffic" class="sp-subtitle page__device-title">
+        Tráfico de {{ selectedName() }}
+      </h2>
+      <sp-window-toggle label="Tiempo que muestra el gráfico" [(value)]="windowMs" />
+    </div>
+    <sp-chart
+      data-testid="network-chart"
+      [label]="'Bajada y subida de ' + selectedName()"
+      [times]="history().times"
+      [series]="history().series"
+      [scale]="scale"
+      [windowMs]="windowMs()"
+    />
+  </section>
+}

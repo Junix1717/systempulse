@@ -1,0 +1,8 @@
+@use '../view-page';
+
+.page__device-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
