@@ -89,8 +89,19 @@
   }
 }
 
-.sidebar__label {
+.sidebar__text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sidebar__soon {
+  font-size: var(--sp-text-xs);
+}
+
+.sidebar__label,
+.sidebar__soon {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

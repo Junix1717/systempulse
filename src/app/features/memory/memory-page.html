@@ -1,0 +1,50 @@
+<header class="page__header">
+  <h1 class="sp-title">Memoria</h1>
+</header>
+
+@if (streamError(); as error) {
+  <p class="sp-panel page__error" data-testid="memory-error">
+    No llegan datos en vivo: {{ error }}
+  </p>
+}
+
+<section class="sp-panel" aria-label="Datos de la memoria">
+  <dl class="page__facts">
+    @for (fact of facts(); track fact.id) {
+      <div [attr.data-testid]="'fact-' + fact.id">
+        <dt class="sp-label">{{ fact.label }}</dt>
+        <dd class="page__fact-value sp-numeric">
+          @if (fact.value; as value) {
+            {{ value }}
+          } @else {
+            <sp-unavailable [reason]="fact.reason" />
+          }
+        </dd>
+        @if (fact.note; as note) {
+          <dd class="sp-caption">{{ note }}</dd>
+        }
+      </div>
+    }
+  </dl>
+</section>
+
+<section class="sp-panel" aria-labelledby="memory-usage">
+  <div class="page__panel-header">
+    <h2 id="memory-usage" class="sp-subtitle">Memoria en uso</h2>
+    <sp-window-toggle label="Tiempo que muestra el gráfico" [(value)]="windowMs" />
+  </div>
+  <sp-chart
+    data-testid="memory-chart"
+    label="Memoria en uso, en porcentaje del total"
+    [times]="history().times"
+    [series]="history().series"
+    [scale]="scale"
+    [windowMs]="windowMs()"
+  />
+</section>
+
+<p class="sp-caption page__note" data-testid="memory-note">
+  «En uso» es el total menos la memoria disponible. Incluye la lista modificada (páginas que Windows
+  tiene que escribir a disco antes de reutilizarlas), que el Administrador de tareas no cuenta en su
+  «En uso»: aquí puede salir algo más alto, normalmente menos del 1 % de la memoria.
+</p>

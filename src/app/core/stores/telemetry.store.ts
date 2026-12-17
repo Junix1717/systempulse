@@ -10,6 +10,8 @@ export const SERIES_CAPACITY = 300;
 /** Claves de las series de `TelemetryStore.series`. */
 export const seriesKey = {
   cpuTotal: 'cpu.total',
+  /** 1 en las muestras cuyo uso total salió de `GetSystemTimes` (respaldo); hueco en el resto. */
+  cpuFallback: 'cpu.fallback',
   memoryUsedPct: 'memory.usedPct',
   diskTotal: 'disk.total',
   networkTotal: 'network.total',
@@ -46,6 +48,7 @@ function memoryPct({ memory }: Snapshot): number | null {
 function seriesValues(snapshot: Snapshot): Map<string, number | null> {
   const values = new Map<string, number | null>([
     [seriesKey.cpuTotal, snapshot.cpu.totalPct],
+    [seriesKey.cpuFallback, snapshot.cpu.totalSource === 'systemTimes' ? 1 : null],
     [seriesKey.memoryUsedPct, memoryPct(snapshot)],
     [seriesKey.diskTotal, diskTotals(snapshot).total],
     [seriesKey.networkTotal, networkTotals(snapshot).total],

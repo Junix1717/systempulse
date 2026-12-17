@@ -24,7 +24,15 @@ export interface ChartSeries {
   values: readonly (number | null)[];
   /** Distingue dos series del mismo recurso (lectura y escritura). */
   dashed?: boolean;
+  /**
+   * Muestras que se marcan con un círculo hueco de color de aviso, alineadas
+   * con `values` (el uso de CPU que salió de la fuente de respaldo).
+   */
+  marked?: readonly boolean[];
 }
+
+/** Tamaño de la marca de una muestra señalada. */
+const MARK_SIZE = 7;
 
 /** Divisiones del eje Y. */
 const Y_STEPS = 4;
@@ -150,7 +158,11 @@ export class Chart {
     const first = times.findIndex((time) => time !== null && time >= start);
     const from = first < 0 ? times.length : first;
 
-    const series = this.series().map((item) => ({ ...item, values: item.values.slice(from) }));
+    const series = this.series().map((item) => ({
+      ...item,
+      values: item.values.slice(from),
+      marked: item.marked?.slice(from),
+    }));
     const peak = series.reduce(
       (max, { values }) => values.reduce<number>((m, value) => Math.max(m, value ?? 0), max),
       0,
@@ -198,15 +210,26 @@ export class Chart {
         axisLabel: { ...text, formatter: (value: number) => scale.format(value) ?? NO_DATA },
         splitLine: { lineStyle: { color: color('grid') } },
       },
-      series: series.map(({ name, resource, values, dashed }) => {
+      series: series.map(({ name, resource, values, dashed, marked }) => {
         const isolated = isolatedPoints(values);
+        const isMarked = (i: number) => (marked?.[i] ?? false) && values[i] !== null;
+        const point = (value: number | null, i: number) => [times[from + i], value];
         return {
           id: name,
           name,
           type: 'line',
-          data: values.map((value, i) => [times[from + i], value]),
+          data: values.map((value, i) =>
+            isMarked(i)
+              ? {
+                  value: point(value, i),
+                  symbol: 'emptyCircle',
+                  symbolSize: MARK_SIZE,
+                  itemStyle: { color: color('warning') },
+                }
+              : point(value, i),
+          ),
           connectNulls: false,
-          showSymbol: isolated.size > 0,
+          showSymbol: isolated.size > 0 || values.some((_, i) => isMarked(i)),
           symbol: 'circle',
           symbolSize: (_: unknown, { dataIndex }: { dataIndex: number }) =>
             isolated.has(dataIndex) ? 3 : 0,

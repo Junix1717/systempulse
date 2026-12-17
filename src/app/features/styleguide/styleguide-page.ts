@@ -10,6 +10,7 @@ import { Gauge } from '../../shared/components/gauge';
 import { Resource, lineSegments } from '../../shared/components/line-segments';
 import { MetricCard } from '../../shared/components/metric-card';
 import { Unavailable } from '../../shared/components/unavailable';
+import { WindowToggle } from '../../shared/components/window-toggle';
 import { formatBytes, formatPercent } from '../../shared/pipes/format';
 import {
   BitsPipe,
@@ -53,6 +54,7 @@ interface Swatch {
     PercentPipe,
     RatePipe,
     Unavailable,
+    WindowToggle,
   ],
   styleUrl: './styleguide-page.scss',
   templateUrl: './styleguide-page.html',
@@ -138,7 +140,7 @@ export class StyleguidePage {
     { length: 61 },
     (_, i) => Date.now() - (60 - i) * 1000,
   );
-  /** Con un hueco y una muestra suelta en medio. */
+  /** Con un hueco, una muestra suelta en medio y dos muestras de respaldo marcadas. */
   protected readonly cpuChart: ChartSeries[] = [
     {
       name: 'CPU',
@@ -146,6 +148,7 @@ export class StyleguidePage {
       values: this.chartTimes.map((_, i) =>
         i >= 25 && i <= 33 && i !== 29 ? null : 35 + 25 * Math.sin(i / 5),
       ),
+      marked: this.chartTimes.map((_, i) => i === 45 || i === 46),
     },
   ];
   protected readonly networkChart: ChartSeries[] = [
