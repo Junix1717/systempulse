@@ -506,7 +506,7 @@ El script:
 - **El margen más justo es el working set del backend** (36,9 MB de 40). Su memoria privada es de solo 13,5 MB. En otras seis tandas del mismo día, que no cuentan para el veredicto (en tres no se comprobaba la visibilidad y en dos la ventana estuvo tapada), fue de 34,7 a 40,7 MB: una pasó de 40, sin causa identificada. Vigilarlo en la 4.8, cuando se añada SQLite.
 - **WebView2** usa unos 21 MB más de memoria privada que la app vacía. Esta vista no carga ECharts: habrá que medir otra vez con las vistas de la 3.6.
 
-**Vista CPU (3.6), dentro de los objetivos.** Por tanda, CPU total: 0,200 %, 0,371 % y 0,350 %; working set del backend: 37,1, 37,3 y 37,3 MB. Frente a la vista general, WebView2 gasta el doble de CPU (0,33 % frente a 0,10 %: el canvas de ECharts se repinta cada segundo) y unos 22 MB más de memoria privada. El backend no cambia.
+**Vista CPU (3.6), dentro de los objetivos.** Por tanda, CPU total: 0,200 %, 0,371 % y 0,350 %; working set del backend: 37,1, 37,3 y 37,3 MB. Frente a la vista general, WebView2 gasta unas tres veces más CPU (0,33 % frente a 0,10 %: el canvas de ECharts se repinta cada segundo) y unos 22 MB más de memoria privada. El backend no cambia.
 
 Valores por tanda de la línea base (CPU de WebView2): 0,072 %, 0,141 % y 0,024 %. La RAM fue estable entre tandas (±1 MB).
 
