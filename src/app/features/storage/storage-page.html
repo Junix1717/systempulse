@@ -1,0 +1,72 @@
+<header class="page__header">
+  <h1 class="sp-title">Almacenamiento</h1>
+</header>
+
+@if (streamError(); as error) {
+  <p class="sp-panel page__error" data-testid="storage-error">
+    No llegan datos en vivo: {{ error }}
+  </p>
+}
+
+<section class="sp-panel" aria-labelledby="storage-volumes">
+  <h2 id="storage-volumes" class="sp-subtitle page__panel-title">Volúmenes</h2>
+  @if (volumes().length) {
+    <ul class="page__devices">
+      @for (volume of volumes(); track volume.id) {
+        <li>
+          <button
+            type="button"
+            class="device"
+            [attr.data-testid]="'volume-' + volume.id"
+            [attr.aria-pressed]="volume.id === selected()"
+            (click)="selected.set(volume.id)"
+          >
+            <span class="device__name">{{ volume.name }}</span>
+            <span class="sp-caption">{{ volume.details }}</span>
+            @if (volume.usedPct !== null) {
+              <span class="capacity" aria-hidden="true">
+                <span
+                  class="capacity__used"
+                  [class.capacity__used--full]="volume.usedPct >= full"
+                  [style.width.%]="volume.usedPct"
+                ></span>
+              </span>
+            }
+            <span class="device__line sp-numeric" data-field="capacity">
+              @if (volume.capacity; as capacity) {
+                {{ capacity }}
+              } @else {
+                <sp-unavailable reason="Windows no dio la capacidad del volumen" />
+              }
+            </span>
+            <span class="device__line sp-numeric">
+              Lectura: <span data-field="read">{{ volume.read }}</span> · Escritura:
+              <span data-field="write">{{ volume.write }}</span>
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="sp-caption" data-testid="storage-empty">
+      {{ waiting() ? 'Esperando la primera muestra' : 'No hay volúmenes con letra' }}
+    </p>
+  }
+</section>
+
+@if (selected(); as id) {
+  <section class="sp-panel" aria-labelledby="storage-activity">
+    <div class="page__panel-header">
+      <h2 id="storage-activity" class="sp-subtitle">Actividad de {{ id }}</h2>
+      <sp-window-toggle label="Tiempo que muestra el gráfico" [(value)]="windowMs" />
+    </div>
+    <sp-chart
+      data-testid="storage-chart"
+      [label]="'Lectura y escritura de ' + id"
+      [times]="history().times"
+      [series]="history().series"
+      [scale]="history().scale"
+      [windowMs]="windowMs()"
+    />
+  </section>
+}

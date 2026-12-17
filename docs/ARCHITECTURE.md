@@ -82,6 +82,7 @@ Hexagonal ligera en tres capas:
 | `sp-chart` (una instancia de ECharts por gráfico, actualizada con `setOption` y liberada al destruirlo; ECharts solo se importa en `echarts.ts`) y `sp-data-table` (scroll virtual de la CDK) | `app/shared/components/` | ✅ Tarea 3.4 |
 | Vista general: tarjetas de CPU, memoria, disco y red, y datos del equipo; lee los stores, sin suscripción propia | `app/features/overview/` | ✅ Tarea 3.5 |
 | Vistas CPU y Memoria: cifras, gráfico de 60 s o 5 min (`sp-window-toggle`), uso por procesador lógico y marca de las muestras de respaldo (serie `cpu.fallback`); disposición común en `_view-page.scss` | `app/features/cpu/`, `app/features/memory/` | ✅ Tarea 3.6 (primer PR) |
+| Vistas Almacenamiento y Red: lista de dispositivos de cada snapshot (aparecen y desaparecen solos), el elegido como `linkedSignal` y su gráfico | `app/features/storage/`, `app/features/network/` | ✅ Tarea 3.6 (segundo PR) |
 | Resto de vistas con datos | `features/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend

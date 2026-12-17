@@ -1,0 +1,20 @@
+@use '../view-page';
+
+.capacity {
+  display: block;
+  height: 0.5rem;
+  margin: var(--sp-space-1) 0;
+  background: var(--sp-grid);
+  border-radius: var(--sp-radius-sm);
+  overflow: hidden;
+}
+
+.capacity__used {
+  display: block;
+  height: 100%;
+  background: var(--sp-disk);
+
+  &--full {
+    background: var(--sp-warning);
+  }
+}

@@ -1,11 +1,95 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 
-import { PendingView } from '../../shared/components/pending-view';
+import type { NetworkMetrics } from '../../core/generated/NetworkMetrics';
+import { TelemetryStore, networkTotals, seriesKey } from '../../core/stores/telemetry.store';
+import { Chart, ChartSeries } from '../../shared/components/chart';
+import { BITS_SCALE } from '../../shared/components/chart-scale';
+import { TIME_WINDOWS, WindowToggle } from '../../shared/components/window-toggle';
+import { NO_DATA, formatBits, formatBytes } from '../../shared/pipes/format';
 
-/** Vista Red: provisional hasta la tarea 3.6. */
+export interface Interface {
+  id: string;
+  name: string;
+  adapter: string;
+  rx: string;
+  tx: string;
+  received: string;
+  sent: string;
+}
+
+/** Datos de una interfaz tal como se muestran (velocidades en bits/s, D13). */
+export function describeInterface(network: NetworkMetrics): Interface {
+  return {
+    id: network.id,
+    name: network.name,
+    adapter: network.adapter,
+    rx: formatBits(network.rxBps) ?? NO_DATA,
+    tx: formatBits(network.txBps) ?? NO_DATA,
+    received: formatBytes(network.rxTotalBytes) ?? NO_DATA,
+    sent: formatBytes(network.txTotalBytes) ?? NO_DATA,
+  };
+}
+
+/**
+ * Vista Red (tarea 3.6): interfaces físicas activas con su tráfico y el gráfico
+ * de la seleccionada. Lee la suscripción del shell.
+ */
 @Component({
   selector: 'sp-network-page',
-  imports: [PendingView],
-  template: `<sp-pending-view title="Red" message="Esta vista llega en la tarea 3.6." />`,
+  imports: [Chart, WindowToggle],
+  styleUrl: './network-page.scss',
+  templateUrl: './network-page.html',
 })
-export class NetworkPage {}
+export class NetworkPage {
+  private readonly telemetry = inject(TelemetryStore);
+
+  protected readonly scale = BITS_SCALE;
+  protected readonly windowMs = signal(TIME_WINDOWS[0].ms);
+  protected readonly streamError = this.telemetry.error;
+  protected readonly waiting = computed(() => this.telemetry.latest() === null);
+
+  protected readonly interfaces = computed(() =>
+    (this.telemetry.latest()?.networks ?? []).map(describeInterface),
+  );
+
+  /** Tráfico de todas las interfaces, si hay más de una. */
+  protected readonly totals = computed(() => {
+    const snapshot = this.telemetry.latest();
+    if (!snapshot || snapshot.networks.length < 2) return null;
+    const { rx, tx } = networkTotals(snapshot);
+    return { rx: formatBits(rx) ?? NO_DATA, tx: formatBits(tx) ?? NO_DATA };
+  });
+
+  /** La elegida; si desaparece (se desconecta), la primera de la lista. */
+  protected readonly selected = linkedSignal<Interface[], string | null>({
+    source: this.interfaces,
+    computation: (interfaces, previous) => {
+      const kept = previous && interfaces.find((item) => item.id === previous.value);
+      return kept?.id ?? interfaces[0]?.id ?? null;
+    },
+  });
+
+  protected readonly selectedName = computed(
+    () => this.interfaces().find((item) => item.id === this.selected())?.name ?? '',
+  );
+
+  protected readonly history = computed(() => {
+    // Las series no son signals: `revision` avisa de que cambiaron.
+    this.telemetry.revision();
+    const id = this.selected();
+    const { series } = this.telemetry;
+    const values = (key: string) => series.get(key)?.toArray() ?? [];
+    const chart: ChartSeries[] = id
+      ? [
+          { name: 'Bajada', resource: 'network', values: values(seriesKey.networkRx(id)) },
+          {
+            name: 'Subida',
+            resource: 'network',
+            values: values(seriesKey.networkTx(id)),
+            dashed: true,
+          },
+        ]
+      : [];
+    return { times: series.times.toArray(), series: chart };
+  });
+}

@@ -115,6 +115,10 @@ processes.ok =
 const current = results.at(-1).streamId;
 const currentOpen = await unsubscribe(current);
 const currentClosedTwice = await unsubscribe(current);
+// Esa comprobación deja la página sin datos en vivo: se recarga para que abra un
+// stream nuevo y los scripts que vengan después encuentren la app como estaba.
+await cdp.evaluate('location.reload()');
+await sleep(3000);
 
 const ok =
   results.every((r) => r.ok) &&
