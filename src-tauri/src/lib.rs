@@ -6,11 +6,13 @@
 
 mod commands;
 mod logging;
+mod settings;
 mod telemetry;
 
 use tauri::webview::PageLoadEvent;
 use tauri::{Manager, WindowEvent};
 
+use crate::settings::SettingsState;
 use crate::telemetry::Telemetry;
 
 /// Construye y ejecuta la aplicación de escritorio.
@@ -25,11 +27,16 @@ pub fn run() {
     let log_guard = logging::init();
     tracing::info!(version = systempulse_core::VERSION, "SystemPulse starting");
 
+    // Los ajustes se leen antes de arrancar el sampler, que usa su intervalo.
+    let settings = SettingsState::load();
+    let interval = settings.get().sample_interval();
+
     let app = tauri::Builder::default()
         // Estado compartido que Tauri inyecta en los comandos que lo piden
         // (`State<T>`). El sampler arranca aquí, antes de abrir la ventana: la
         // primera muestra llega un intervalo después.
-        .manage(Telemetry::start())
+        .manage(Telemetry::start(interval))
+        .manage(settings)
         // Al empezar a cargar una página (recarga o navegación), los canales de
         // la anterior ya no tienen receptor, aunque `Channel::send` siga dando
         // `Ok`: se cierran sus streams. La página nueva se suscribe de nuevo.
@@ -56,6 +63,8 @@ pub fn run() {
             commands::telemetry::subscribe,
             commands::telemetry::unsubscribe,
             commands::telemetry::get_process_detail,
+            commands::settings::get_settings,
+            commands::settings::update_settings,
             commands::window::set_window_theme,
         ])
         .build(tauri::generate_context!())

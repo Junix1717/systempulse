@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tracing::{info, warn};
 
 use super::SamplerConfig;
@@ -147,6 +147,8 @@ pub struct Sampler {
     /// Emisor para crear receptores. El hilo tiene otro; al apagarse el sampler
     /// se sueltan los dos y los receptores reciben `Closed`.
     sender: broadcast::Sender<Arc<Snapshot>>,
+    /// Intervalo actual. El hilo lo mira al principio de cada ciclo (tarea 3.12).
+    interval: watch::Sender<Duration>,
     /// Soltarlo despierta al hilo y lo hace terminar.
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
@@ -184,6 +186,7 @@ impl Sampler {
             processes_subscribers: AtomicUsize::new(0),
         });
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
+        let (interval_tx, interval_rx) = watch::channel(config.interval);
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<(), CollectError>>(1);
 
         let thread_shared = Arc::clone(&shared);
@@ -203,7 +206,7 @@ impl Sampler {
                 };
                 run(
                     source,
-                    config.interval,
+                    interval_rx,
                     &stop_rx,
                     &thread_shared,
                     &thread_sender,
@@ -223,6 +226,7 @@ impl Sampler {
                 Ok(Self {
                     shared,
                     sender,
+                    interval: interval_tx,
                     stop: Some(stop_tx),
                     thread: Some(thread),
                 })
@@ -249,6 +253,31 @@ impl Sampler {
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<Snapshot>> {
         self.sender.subscribe()
+    }
+
+    /// Cambia el intervalo sin reiniciar el hilo ni los recolectores.
+    ///
+    /// Se aplica al empezar el siguiente ciclo: el plazo ya programado se
+    /// respeta y los siguientes se cuentan desde él con el intervalo nuevo
+    /// (`t0` se reinicia). Devuelve `false` si ya era ese.
+    ///
+    /// # Panics
+    ///
+    /// Si `interval` es cero. El rango del usuario (500 ms – 5 s) lo valida
+    /// [`crate::config`].
+    pub fn set_interval(&self, interval: Duration) -> bool {
+        assert!(!interval.is_zero(), "el intervalo no puede ser cero");
+        self.interval.send_if_modified(|current| {
+            let changed = *current != interval;
+            *current = interval;
+            changed
+        })
+    }
+
+    /// El intervalo actual (el último pedido, aunque el hilo aún no lo use).
+    #[must_use]
+    pub fn interval(&self) -> Duration {
+        *self.interval.borrow()
     }
 
     /// Pide que se recolecte `topic` mientras la suscripción devuelta exista.
@@ -324,17 +353,32 @@ impl Drop for Sampler {
 /// Bucle del hilo: espera al plazo, recolecta, publica.
 fn run<C>(
     mut source: C,
-    interval: Duration,
+    mut interval_rx: watch::Receiver<Duration>,
     stop: &mpsc::Receiver<()>,
     shared: &Shared,
     sender: &broadcast::Sender<Arc<Snapshot>>,
 ) where
     C: Collector<Output = Snapshot>,
 {
-    let t0 = Instant::now();
+    let mut interval = *interval_rx.borrow_and_update();
+    let mut t0 = Instant::now();
     let mut n: u32 = 0;
     let mut failing = false;
     loop {
+        // Intervalo nuevo: los plazos se cuentan desde el último con el valor
+        // nuevo. Sin reiniciar `t0`, `t0 + intervalo·n` saltaría muy lejos (o
+        // muy atrás) con el `n` acumulado.
+        if interval_rx.has_changed().unwrap_or(false) {
+            let new = *interval_rx.borrow_and_update();
+            t0 += interval * n;
+            n = 0;
+            info!(
+                from_ms = interval.as_millis(),
+                to_ms = new.as_millis(),
+                "intervalo del sampler cambiado"
+            );
+            interval = new;
+        }
         n = n.saturating_add(1);
         let mut deadline = t0 + interval * n;
         let now = Instant::now();
@@ -710,6 +754,65 @@ mod tests {
             "el retraso crece: {first:.1} ms -> {last:.1} ms ({lateness:?})"
         );
     }
+    /// Separación entre los `ts_ms` de los snapshots recibidos.
+    fn gaps(snapshots: &[Arc<Snapshot>]) -> Vec<u64> {
+        snapshots
+            .windows(2)
+            .map(|w| w[1].ts_ms - w[0].ts_ms)
+            .collect()
+    }
+
+    fn recv_n(rx: &mut broadcast::Receiver<Arc<Snapshot>>, n: usize) -> Vec<Arc<Snapshot>> {
+        (0..n).map(|_| rx.blocking_recv().unwrap()).collect()
+    }
+
+    #[test]
+    fn the_interval_changes_without_restarting_the_thread() {
+        let (_, make) = fake(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(20, 10), make).unwrap();
+        let mut rx = sampler.subscribe();
+        recv_n(&mut rx, 3);
+
+        assert!(sampler.set_interval(Duration::from_millis(80)));
+        assert!(
+            !sampler.set_interval(Duration::from_millis(80)),
+            "ya era ese"
+        );
+        assert_eq!(sampler.interval(), Duration::from_millis(80));
+        // El primero puede llegar con el plazo viejo; después, cada 80 ms.
+        let slow = recv_n(&mut rx, 6);
+        let slow_gaps = gaps(&slow[1..]);
+        assert!(
+            slow_gaps.iter().all(|&g| (60..130).contains(&g)),
+            "{slow_gaps:?}"
+        );
+
+        sampler.set_interval(Duration::from_millis(20));
+        let fast = recv_n(&mut rx, 8);
+        let fast_gaps = gaps(&fast[2..]);
+        let mean = fast_gaps.iter().sum::<u64>() / fast_gaps.len() as u64;
+        assert!(mean < 45, "{fast_gaps:?}");
+
+        // La misma fuente todo el tiempo: el contador de llamadas (que va en
+        // `total_pct`) sigue sin volver a empezar.
+        let calls: Vec<f32> = slow
+            .iter()
+            .chain(&fast)
+            .filter_map(|s| s.cpu.total_pct)
+            .collect();
+        assert!(calls.windows(2).all(|w| w[1] == w[0] + 1.0), "{calls:?}");
+        assert!(calls[0] > 3.0);
+        sampler.shutdown();
+    }
+
+    #[test]
+    #[should_panic(expected = "el intervalo no puede ser cero")]
+    fn a_zero_interval_is_rejected() {
+        let (_, make) = fake(vec![], Duration::ZERO);
+        let sampler = Sampler::spawn(config(20, 10), make).unwrap();
+        sampler.set_interval(Duration::ZERO);
+    }
+
     #[test]
     fn shutdown_returns_promptly_even_with_a_long_interval() {
         let (_, make) = fake(vec![], Duration::ZERO);

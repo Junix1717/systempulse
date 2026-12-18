@@ -40,6 +40,25 @@ pub enum CollectError {
     },
 }
 
+/// Error al guardar los ajustes del usuario ([`crate::config`]).
+///
+/// Leerlos nunca falla (se usan los valores por defecto), así que solo hay
+/// errores de validación y de escritura.
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    /// El intervalo pedido está fuera del rango permitido (ADR 0006).
+    #[error("el intervalo de {ms} ms está fuera del rango permitido ({min}–{max} ms)")]
+    InvalidInterval { ms: u64, min: u64, max: u64 },
+
+    /// No se pudo escribir el archivo de ajustes.
+    #[error("no se pudo guardar {path}: {source}")]
+    Write {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

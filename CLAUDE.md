@@ -25,8 +25,8 @@ _Actualizado: 2026-12-18._
 | 3.5 Overview + consumo exigido | ✅ | PR #25 (`6543409`) |
 | 3.6 Vistas CPU, Memoria, Almacenamiento y Red | ✅ | PR #26 (`c05b7d7`) y PR #27 (`970b11e`) |
 | 3.7 Vista Procesos | ✅ | PR #28 (`7ebefa3`) |
-| 3.8 Pausa con la ventana minimizada | ✅ | rama `feat/pause-hidden-window` (PR pendiente) |
-| 3.12 Intervalo en caliente + `settings.json` | ⏳ | |
+| 3.8 Pausa con la ventana minimizada | ✅ | PR #29 (`ef85138`) |
+| 3.12 Intervalo en caliente + `settings.json` | ✅ | rama `feat/hot-interval-settings` (PR pendiente) |
 | 3.9 Settings | ⏳ | |
 
 **Al retomar, en este orden:**
@@ -119,7 +119,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - `Snapshot` inmutable por ciclo, compartido como `Arc<Snapshot>`: `{ ts_ms, cpu, memory, disks, networks, processes?, gpu? }`.
 - **Push, no pull:** el backend envía por `Channel`; la UI no hace polling con `invoke`.
 - **Suscripción por tema:** procesos y detalle por núcleo solo se recolectan si alguna vista está suscrita.
-- Comandos IPC: `get_static_info`, `get_recent`, `subscribe(topics, onSnapshot) -> id`/`unsubscribe(id)`, `get_process_detail(pid)` (implementados en la 3.11, `src-tauri/src/commands/telemetry.rs`); después `get_history(range, resolution, metrics)` y `get_settings`/`update_settings`.
+- Comandos IPC: `get_static_info`, `get_recent`, `subscribe(topics, onSnapshot) -> id`/`unsubscribe(id)`, `get_process_detail(pid)` (implementados en la 3.11, `src-tauri/src/commands/telemetry.rs`), `get_settings`/`update_settings` (3.12, `src-tauri/src/commands/settings.rs`); después `get_history(range, resolution, metrics)`.
 - **Tipos TS generados desde Rust con `ts-rs`** en `src/app/core/generated`; nunca escribirlos a mano. Los escribe `cargo test` (configuración en `.cargo/config.toml`: carpeta de salida y `TS_RS_LARGE_INT = "number"`, porque el JSON envía los `u64` como `number`). Tras cambiar un struct del modelo, ejecutar `cargo test` y commitear los `.ts`: el CI falla si están desactualizados. Están excluidos de ESLint y Prettier.
 - **Convenciones del modelo** (`systempulse_core::model`): JSON en `camelCase`; `Option` = «no disponible» (llega como `null`), nunca 0; unidades base (bytes, bytes/s, MHz, % de 0 a 100); timestamps en ms Unix UTC; los datos fijos van en `StaticInfo`, no en cada `Snapshot`.
 
@@ -159,10 +159,12 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - Temporización por deadline (`t0 + N·intervalo`), nunca `sleep(intervalo)`.
 - Intervalo mínimo de muestreo: 500 ms.
 - Configuración en caliente con `tokio::sync::watch`; apagado ordenado con `CancellationToken` (el escritor vacía el último lote).
+- **Intervalo en caliente (implementado en la 3.12):** `Sampler::set_interval` envía el valor por un `watch` (`send_if_modified`: repetirlo no hace nada); el hilo lo mira al **principio de cada ciclo**, así que el plazo ya programado se respeta y los siguientes se cuentan desde él (`t0 += intervalo·n`, `n = 0`). Pasar de 5 s a 0,5 s tarda hasta 5 s en notarse: el hilo no se despierta. Cero hace `panic` (lo impide `config`). `update_settings` valida, guarda y después aplica, bajo el `Mutex` de `SettingsState` (las actualizaciones no se cruzan); si guardar falla no cambia nada.
+- **Ajustes (3.12, `systempulse_core::config`):** `Settings { sampleIntervalMs, theme, byteUnits, networkUnits }` en `settings.json` (`camelCase`, `#[serde(default)]`: los campos que faltan toman su valor por defecto y los desconocidos se ignoran). Leer nunca falla: archivo ausente → valores por defecto; corrupto (o con un valor de enum desconocido) → valores por defecto + `warn!`, sin tocar el archivo; intervalo fuera de 500–5000 ms → se ajusta + `warn!`. Guardar valida (`ConfigError::InvalidInterval`) y escribe de forma atómica: `settings.json.tmp` + `sync_all` + `rename` (en Windows sustituye el destino). El tema y las unidades ya están en el modelo para que la 3.9 sea solo interfaz.
 
 ### Almacenamiento
 
-- Ruta: `%LOCALAPPDATA%\SystemPulse\systempulse.db`. Logs en `%LOCALAPPDATA%\SystemPulse\logs` (un archivo por día UTC, 14 días; filtro con la variable `SYSTEMPULSE_LOG`). Ambas rutas salen de `systempulse_core::paths`. Nada sale del equipo.
+- Ruta: `%LOCALAPPDATA%\SystemPulse\systempulse.db`. Logs en `%LOCALAPPDATA%\SystemPulse\logs` (un archivo por día UTC, 14 días; filtro con la variable `SYSTEMPULSE_LOG`). Ajustes en `%LOCALAPPDATA%\SystemPulse\settings.json` (3.12). Todas las rutas salen de `systempulse_core::paths`. Nada sale del equipo.
 - `journal_mode=WAL`, `synchronous=NORMAL`, `temp_store=MEMORY`, `foreign_keys=ON`; `WITHOUT ROWID` con PK compuesta.
 - Downsampling por niveles: crudo (48 h) → 1 min (30 d) → 1 h (365 d). Retención por rangos de `ts`; `VACUUM` incremental semanal. Todo dentro del hilo escritor.
 - Timestamps `INTEGER` en ms Unix UTC; la zona horaria solo en la UI.
@@ -224,7 +226,7 @@ Cada dependencia entra solo en la fase en que se necesita y con justificación (
 - Arreglar vulnerabilidades de `npm audit` subiendo versiones a mano; nunca usar `npm audit fix --force`.
 - `npm test` se ejecuta una vez (`--watch=false`); `npm run test:watch` para desarrollo. Prettier no formatea Markdown ni `src-tauri/` (ver `.prettierignore`).
 - Validar métricas contra el Administrador de tareas y Resource Monitor; documentar cada métrica en `docs/REQUIREMENTS.md`.
-- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs`, `scripts/verify-shell.mjs` (navegación, atajos con teclado real y ventana mínima), `scripts/verify-overview.mjs` (valores del DOM frente al backend), `scripts/verify-cpu-memory.mjs` (vistas CPU y Memoria frente al backend y frente a PDH y WMI), `scripts/verify-storage-network.mjs` (Almacenamiento y Red frente a WMI, PDH y `Get-NetAdapter`), `scripts/verify-removable.mjs` (pendrive que aparece y desaparece sin recargar; necesita a una persona), `scripts/verify-processes.mjs` (Procesos con ≥ 500 procesos: fps del scroll, latencia de búsqueda y orden, detalle frente a Get-Process y PDH), `scripts/verify-pause.mjs` (minimiza 30 s: 0 mensajes según el log, series sin hueco al restaurar) y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
+- **Verificar en la ventana real** cualquier cambio que toque IPC, CSP o ciclo de vida, no solo con pruebas unitarias. Hay que arrancar la app con `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<puerto>` y usar `scripts/verify-stream.mjs`, `scripts/check-csp.mjs`, `scripts/verify-shell.mjs` (navegación, atajos con teclado real y ventana mínima), `scripts/verify-overview.mjs` (valores del DOM frente al backend), `scripts/verify-cpu-memory.mjs` (vistas CPU y Memoria frente al backend y frente a PDH y WMI), `scripts/verify-storage-network.mjs` (Almacenamiento y Red frente a WMI, PDH y `Get-NetAdapter`), `scripts/verify-removable.mjs` (pendrive que aparece y desaparece sin recargar; necesita a una persona), `scripts/verify-processes.mjs` (Procesos con ≥ 500 procesos: fps del scroll, latencia de búsqueda y orden, detalle frente a Get-Process y PDH), `scripts/verify-pause.mjs` (minimiza 30 s: 0 mensajes según el log, series sin hueco al restaurar), `scripts/verify-settings.mjs <exe> <puerto>` (arranca la app él mismo: intervalo en caliente, rechazo de valores fuera de rango, persistencia tras reiniciar y `settings.json` corrupto; guarda y restaura el `settings.json` del usuario) y, para la página de muestra en `tauri dev`, `scripts/verify-styleguide.mjs` (procedimiento en [docs/TESTING.md](docs/TESTING.md)). Al terminar, cerrar por PID los procesos de la app que se hayan lanzado.
 
 ## Particularidades del entorno (Windows 11 + PowerShell 5.1)
 

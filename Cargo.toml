@@ -69,7 +69,8 @@ tracing-appender = "0.2.5"
 #   que nunca se escriban a mano. Solo su feature por defecto (`serde-compat`, que
 #   respeta `rename_all` y similares). Configuracion de la exportacion en
 #   `.cargo/config.toml`.
-# - serde_json: solo en pruebas (comprobar el JSON real que recibe el frontend).
+# - serde_json: en pruebas (comprobar el JSON real que recibe el frontend) y, desde
+#   la tarea 3.12, para leer y escribir `settings.json`. Ya lo usaba Tauri.
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 ts-rs = "12.0.1"
