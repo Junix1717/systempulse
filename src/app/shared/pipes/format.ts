@@ -8,6 +8,17 @@
 
 /** Binarias (1 GB = 1024³ B, rotuladas «GB» como hace Windows) o decimales. */
 export type ByteUnits = 'binary' | 'decimal';
+/** La red en bits/s (como el Administrador de tareas) o en bytes/s. */
+export type NetworkUnits = 'bits' | 'bytes';
+
+/** Las unidades que elige el usuario en Configuración (tarea 3.9). */
+export interface Units {
+  bytes: ByteUnits;
+  network: NetworkUnits;
+}
+
+/** Por defecto, como el Administrador de tareas (D13). */
+export const DEFAULT_UNITS: Units = { bytes: 'binary', network: 'bits' };
 
 export type Metric = number | null | undefined;
 
@@ -66,6 +77,28 @@ export function formatRate(bytesPerSec: Metric, units: ByteUnits = 'binary'): st
 /** Velocidad de red en bits por segundo, **a partir de bytes/s**: `8,0 Mbps`. */
 export function formatBits(bytesPerSec: Metric): string | null {
   return isMissing(bytesPerSec) ? null : scaled((bytesPerSec * 8) / 1000, 1000, BIT_UNITS);
+}
+
+/** Velocidad de red, recibida en bytes/s, en la unidad elegida. */
+export function formatNetwork(bytesPerSec: Metric, units: Units = DEFAULT_UNITS): string | null {
+  return units.network === 'bits' ? formatBits(bytesPerSec) : formatRate(bytesPerSec, units.bytes);
+}
+
+/** Formatos que dependen de las unidades elegidas, ya aplicadas. */
+export interface MetricFormat {
+  readonly units: Units;
+  bytes(bytes: Metric): string | null;
+  rate(bytesPerSec: Metric): string | null;
+  network(bytesPerSec: Metric): string | null;
+}
+
+export function metricFormat(units: Units = DEFAULT_UNITS): MetricFormat {
+  return {
+    units,
+    bytes: (bytes) => formatBytes(bytes, units.bytes),
+    rate: (bytesPerSec) => formatRate(bytesPerSec, units.bytes),
+    network: (bytesPerSec) => formatNetwork(bytesPerSec, units),
+  };
 }
 
 /** Porcentaje de 0 a 100: `23,4 %`. */

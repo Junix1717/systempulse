@@ -1,0 +1,104 @@
+<header class="page__header">
+  <h1 class="sp-title">Configuración</h1>
+  <p class="sp-caption" role="status" data-testid="settings-status">{{ status() }}</p>
+</header>
+
+@if (store.error(); as error) {
+  <p class="sp-panel page__error" role="alert" data-testid="settings-error">{{ error }}</p>
+}
+
+<section class="sp-panel" aria-labelledby="settings-sampling">
+  <h2 id="settings-sampling" class="sp-subtitle page__panel-title">Actualización</h2>
+  <fieldset class="choices" [disabled]="!store.loaded()">
+    <legend class="sp-label">Intervalo de muestreo</legend>
+    <div class="choices__options">
+      @for (choice of intervals(); track choice.value) {
+        <label class="choice">
+          <input
+            type="radio"
+            name="interval"
+            [checked]="choice.value === settings().sampleIntervalMs"
+            [attr.data-saved]="choice.value === settings().sampleIntervalMs"
+            [attr.data-testid]="'interval-' + choice.value"
+            (change)="choose({ sampleIntervalMs: choice.value }, $event)"
+          />
+          <span class="choice__label">{{ choice.label }}</span>
+          @if (choice.hint) {
+            <span class="choice__hint">{{ choice.hint }}</span>
+          }
+        </label>
+      }
+    </div>
+    <p class="sp-caption choices__note" data-testid="interval-note">
+      Cada cuánto se toman las muestras. Un intervalo más corto gasta algo más de CPU. Los gráficos
+      guardan {{ history() }} de historial con este intervalo.
+    </p>
+  </fieldset>
+</section>
+
+<section class="sp-panel" aria-labelledby="settings-appearance">
+  <h2 id="settings-appearance" class="sp-subtitle page__panel-title">Apariencia</h2>
+  <fieldset class="choices" [disabled]="!store.loaded()">
+    <legend class="sp-label">Tema</legend>
+    <div class="choices__options">
+      @for (choice of themes; track choice.value) {
+        <label class="choice">
+          <input
+            type="radio"
+            name="theme"
+            [checked]="choice.value === settings().theme"
+            [attr.data-saved]="choice.value === settings().theme"
+            [attr.data-testid]="'theme-' + choice.value"
+            (change)="choose({ theme: choice.value }, $event)"
+          />
+          <span class="choice__label">{{ choice.label }}</span>
+          @if (choice.hint) {
+            <span class="choice__hint">{{ choice.hint }}</span>
+          }
+        </label>
+      }
+    </div>
+  </fieldset>
+</section>
+
+<section class="sp-panel" aria-labelledby="settings-units">
+  <h2 id="settings-units" class="sp-subtitle page__panel-title">Unidades</h2>
+  <fieldset class="choices" [disabled]="!store.loaded()">
+    <legend class="sp-label">Memoria y disco</legend>
+    <div class="choices__options">
+      @for (choice of byteUnits; track choice.value) {
+        <label class="choice">
+          <input
+            type="radio"
+            name="byte-units"
+            [checked]="choice.value === settings().byteUnits"
+            [attr.data-saved]="choice.value === settings().byteUnits"
+            [attr.data-testid]="'bytes-' + choice.value"
+            (change)="choose({ byteUnits: choice.value }, $event)"
+          />
+          <span class="choice__label">{{ choice.label }}</span>
+          <span class="choice__hint">{{ choice.hint }}</span>
+        </label>
+      }
+    </div>
+  </fieldset>
+  <fieldset class="choices" [disabled]="!store.loaded()">
+    <legend class="sp-label">Red</legend>
+    <div class="choices__options">
+      @for (choice of networkUnits; track choice.value) {
+        <label class="choice">
+          <input
+            type="radio"
+            name="network-units"
+            [checked]="choice.value === settings().networkUnits"
+            [attr.data-saved]="choice.value === settings().networkUnits"
+            [attr.data-testid]="'network-' + choice.value"
+            (change)="choose({ networkUnits: choice.value }, $event)"
+          />
+          <span class="choice__label">{{ choice.label }}</span>
+          <span class="choice__hint">{{ choice.hint }}</span>
+        </label>
+      }
+    </div>
+  </fieldset>
+</section>

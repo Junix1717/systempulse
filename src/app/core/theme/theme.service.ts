@@ -19,8 +19,8 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
  *   `src/styles/_tokens.scss` cuelgan de ese atributo.
  * - Sincroniza la barra de título nativa (D8).
  *
- * El modo elegido se guardará en `settings.json` en la tarea 3.12; de momento
- * vive en memoria.
+ * El modo elegido se guarda en `settings.json`: `SettingsStore` lo pone aquí
+ * al cargar los ajustes y cada vez que el usuario lo cambia (tarea 3.9).
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {

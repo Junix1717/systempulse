@@ -12,8 +12,11 @@ import {
   formatDuration,
   formatFrequency,
   formatPercent,
+  formatNetwork,
   formatRate,
+  metricFormat,
 } from './format';
+import { BITS_SCALE, networkScale } from '../components/chart-scale';
 
 const GIB = 1024 ** 3;
 /** Los textos llevan un espacio que no se parte; aquí se compara con uno normal. */
@@ -43,6 +46,29 @@ describe('format', () => {
     expect(plain(formatBits(0))).toBe('0,0 Kbps');
     expect(plain(formatBits(7000))).toBe('56,0 Kbps');
     expect(plain(formatBits(1_000_000))).toBe('8,0 Mbps');
+  });
+
+  it('shows network speeds in bits or bytes per second, as chosen', () => {
+    expect(plain(formatNetwork(1_000_000))).toBe('8,0 Mbps');
+    expect(plain(formatNetwork(1024 ** 2, { bytes: 'binary', network: 'bytes' }))).toBe('1,0 MB/s');
+    expect(plain(formatNetwork(1_000_000, { bytes: 'decimal', network: 'bytes' }))).toBe(
+      '1,0 MB/s',
+    );
+    expect(formatNetwork(null)).toBeNull();
+  });
+
+  it('applies the chosen units to every format and chart scale', () => {
+    const decimal = metricFormat({ bytes: 'decimal', network: 'bytes' });
+    expect(plain(decimal.bytes(16 * 10 ** 9))).toBe('16,0 GB');
+    expect(plain(decimal.rate(2_000_000))).toBe('2,0 MB/s');
+    expect(plain(decimal.network(2_000_000))).toBe('2,0 MB/s');
+    const defaults = metricFormat();
+    expect(plain(defaults.bytes(16 * GIB))).toBe('16,0 GB');
+    expect(plain(defaults.network(1_000_000))).toBe('8,0 Mbps');
+
+    expect(networkScale()).toBe(BITS_SCALE);
+    const bytesScale = networkScale({ bytes: 'binary', network: 'bytes' });
+    expect(plain(bytesScale.format(1024 ** 2))).toBe('1,0 MB/s');
   });
 
   it('formats percentages, frequencies and uptime', () => {

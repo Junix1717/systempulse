@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Vista Configuración: intervalo de muestreo (0,5 a 5 s), tema (sistema, claro u oscuro) y unidades (memoria y disco binarias o decimales; red en bits/s o bytes/s). Cada cambio se guarda y se aplica al momento en todas las vistas, sin reiniciar; los minigráficos de la vista general siguen mostrando 60 s con cualquier intervalo. Script `verify-settings-view.mjs` (tarea 3.9).
 - Ajustes persistentes en `%LOCALAPPDATA%\SystemPulse\settings.json` (intervalo, tema y unidades) con los comandos `get_settings` y `update_settings`: el intervalo de muestreo cambia en caliente, sin reiniciar; un archivo corrupto no impide arrancar. Script `verify-settings.mjs` (tarea 3.12).
 - Pausa con la ventana minimizada: el backend deja de enviar datos a la interfaz (y de recolectar procesos) mientras nadie los ve; al restaurar, los gráficos se rellenan sin hueco. Script `verify-pause.mjs` (tarea 3.8).
 - Vista Procesos: tabla virtualizada con nombre, PID, CPU y memoria privada; búsqueda por nombre o PID; orden por columna; panel de detalle con ruta, usuario, inicio y proceso padre (que se puede abrir), con aviso «Parcial» cuando Windows niega datos sin permisos. Script `verify-processes.mjs` (tarea 3.7).

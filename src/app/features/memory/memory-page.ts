@@ -1,22 +1,23 @@
 import { Component, computed, inject, signal } from '@angular/core';
 
 import type { MemoryMetrics } from '../../core/generated/MemoryMetrics';
+import { SettingsStore } from '../../core/stores/settings.store';
 import { TelemetryStore, seriesKey } from '../../core/stores/telemetry.store';
 import { Chart, ChartSeries } from '../../shared/components/chart';
 import { PERCENT_SCALE } from '../../shared/components/chart-scale';
 import { Unavailable } from '../../shared/components/unavailable';
 import { TIME_WINDOWS, WindowToggle } from '../../shared/components/window-toggle';
-import { formatBytes, formatPercent } from '../../shared/pipes/format';
+import { MetricFormat, formatPercent } from '../../shared/pipes/format';
 import type { Fact } from '../cpu/cpu-page';
 
 /** Archivo de paginación: usado de total, o por qué no hay dato. */
-function pagefile(memory: MemoryMetrics): Pick<Fact, 'value' | 'reason'> {
+function pagefile(memory: MemoryMetrics, format: MetricFormat): Pick<Fact, 'value' | 'reason'> {
   const { pagefileUsedBytes: used, pagefileTotalBytes: total } = memory;
   if (used === null || total === null) {
     return { value: null, reason: 'Windows no dio el uso del archivo de paginación' };
   }
   if (total === 0) return { value: 'Sin archivo de paginación', reason: '' };
-  return { value: `${formatBytes(used)} de ${formatBytes(total)}`, reason: '' };
+  return { value: `${format.bytes(used)} de ${format.bytes(total)}`, reason: '' };
 }
 
 /**
@@ -31,6 +32,7 @@ function pagefile(memory: MemoryMetrics): Pick<Fact, 'value' | 'reason'> {
 })
 export class MemoryPage {
   private readonly telemetry = inject(TelemetryStore);
+  private readonly settings = inject(SettingsStore);
 
   protected readonly scale = PERCENT_SCALE;
   protected readonly windowMs = signal(TIME_WINDOWS[0].ms);
@@ -39,7 +41,8 @@ export class MemoryPage {
   protected readonly facts = computed<Fact[]>(() => {
     const memory = this.telemetry.latest()?.memory;
     const reason = 'Esperando la primera muestra';
-    const bytes = (value: number | undefined) => formatBytes(value);
+    const format = this.settings.format();
+    const bytes = (value: number | undefined) => format.bytes(value);
     const commitPct =
       memory && memory.commitLimitBytes > 0
         ? (memory.commitUsedBytes / memory.commitLimitBytes) * 100
@@ -67,7 +70,7 @@ export class MemoryPage {
       {
         id: 'pagefile',
         label: 'Archivo de paginación',
-        ...(memory ? pagefile(memory) : { value: null, reason }),
+        ...(memory ? pagefile(memory, format) : { value: null, reason }),
       },
     ];
   });
