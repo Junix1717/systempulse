@@ -81,13 +81,15 @@ for (let i = 0; i < reloads; i++) {
 // Vista Procesos: su stream vive lo mismo que la vista.
 const goTo = (path) =>
   cdp.evaluate(`document.querySelector('.sidebar__link[href="${path}"]').click()`);
-const processCount = async () => Number(await cdp.evaluate(text('processes-count')));
+const processData = (key) =>
+  cdp.evaluate(`document.querySelector('sp-processes-page')?.dataset.${key} ?? null`);
+const processCount = async () => Number(await processData('count'));
 
 await goTo('/processes');
 for (let i = 0; i < 20 && !((await processCount()) > 0); i++) await sleep(500);
 const processes = {
   count: await processCount(),
-  streamId: await cdp.evaluate(text('processes-stream-id')),
+  streamId: await processData('streamId'),
 };
 await goTo('/overview');
 await sleep(500);

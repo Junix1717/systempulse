@@ -1,0 +1,137 @@
+<header class="page__header">
+  <h1 class="sp-title">Procesos</h1>
+  <p class="sp-caption sp-numeric" data-testid="processes-count">{{ summary() }}</p>
+  <input
+    type="search"
+    class="search"
+    placeholder="Buscar por nombre o PID"
+    aria-label="Buscar procesos por nombre o PID"
+    data-testid="process-search"
+    [value]="query()"
+    (input)="onSearch($event)"
+  />
+</header>
+
+@if (store.error(); as error) {
+  <p class="sp-panel page__error" data-testid="processes-error">
+    Procesos no disponibles: {{ error }}
+  </p>
+}
+
+<div class="layout">
+  <section class="sp-panel table-panel" aria-label="Lista de procesos">
+    <sp-data-table
+      label="Procesos"
+      [rows]="rows()"
+      [columns]="columns"
+      [rowId]="rowId"
+      [emptyText]="emptyText()"
+      [(sort)]="sort"
+      [(selected)]="selected"
+    />
+  </section>
+
+  @if (selected() !== null) {
+    <aside
+      class="sp-panel detail"
+      aria-labelledby="process-detail-title"
+      data-testid="process-detail"
+    >
+      <div class="page__panel-header">
+        <h2 id="process-detail-title" class="sp-subtitle detail__title">
+          {{
+            (detail.hasValue() ? detail.value()?.name : null) ?? live()?.name ?? 'PID ' + selected()
+          }}
+        </h2>
+        <button type="button" class="detail__close" (click)="selected.set(null)">Cerrar</button>
+      </div>
+
+      @if (detailError(); as error) {
+        <p class="page__error" data-testid="detail-error">
+          No se pudo leer el detalle: {{ error }}
+        </p>
+      } @else if (!detail.hasValue()) {
+        <p class="sp-caption">Cargando el detalle…</p>
+      } @else if (detail.value(); as info) {
+        @if (info.partial) {
+          <p class="detail__partial" data-testid="detail-partial">
+            Parcial: Windows no da todos los datos de este proceso sin permisos de administrador.
+          </p>
+        }
+        @if (!live()) {
+          <p class="sp-caption" data-testid="detail-ended">El proceso terminó.</p>
+        }
+        <dl class="detail__facts">
+          <div>
+            <dt class="sp-caption">PID</dt>
+            <dd class="sp-numeric" data-testid="detail-pid">{{ info.pid }}</dd>
+          </div>
+          <div>
+            <dt class="sp-caption">CPU</dt>
+            <dd class="sp-numeric" data-testid="detail-cpu">
+              @if (cpu(live()); as value) {
+                {{ value }}
+              } @else {
+                <sp-unavailable reason="Sin medida: el proceso terminó o es su primera muestra" />
+              }
+            </dd>
+          </div>
+          <div>
+            <dt class="sp-caption">Memoria (privada)</dt>
+            <dd class="sp-numeric" data-testid="detail-memory">
+              @if (memory(live()); as value) {
+                {{ value }}
+              } @else {
+                <sp-unavailable reason="El proceso terminó" />
+              }
+            </dd>
+          </div>
+          <div>
+            <dt class="sp-caption">Ruta</dt>
+            <dd class="detail__path" data-testid="detail-path">
+              @if (info.exePath; as path) {
+                {{ path }}
+              } @else {
+                <sp-unavailable reason="Windows no da la ruta de este proceso sin permisos" />
+              }
+            </dd>
+          </div>
+          <div>
+            <dt class="sp-caption">Usuario</dt>
+            <dd data-testid="detail-user">
+              @if (info.user; as user) {
+                {{ user }}
+              } @else {
+                <sp-unavailable reason="Windows no da el usuario de este proceso sin permisos" />
+              }
+            </dd>
+          </div>
+          <div>
+            <dt class="sp-caption">Inicio</dt>
+            <dd class="sp-numeric" data-testid="detail-start">
+              @if (formatStart(info.startTimeMs); as start) {
+                {{ start }}
+              } @else {
+                <sp-unavailable reason="Windows no dio la hora de inicio" />
+              }
+            </dd>
+          </div>
+          <div>
+            <dt class="sp-caption">Proceso padre</dt>
+            <dd data-testid="detail-parent">
+              @if (parent(); as parent) {
+                <button type="button" class="detail__link" (click)="selected.set(parent.pid)">
+                  {{ parent.name ?? 'PID' }} ({{ parent.pid }})
+                </button>
+              } @else {
+                <sp-unavailable reason="El proceso que lo creó ya terminó" />
+              }
+            </dd>
+          </div>
+        </dl>
+      } @else {
+        <p class="sp-caption" data-testid="detail-gone">Este proceso ya no existe.</p>
+      }
+    </aside>
+  }
+</div>

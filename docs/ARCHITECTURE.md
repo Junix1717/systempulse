@@ -83,6 +83,7 @@ Hexagonal ligera en tres capas:
 | Vista general: tarjetas de CPU, memoria, disco y red, y datos del equipo; lee los stores, sin suscripción propia | `app/features/overview/` | ✅ Tarea 3.5 |
 | Vistas CPU y Memoria: cifras, gráfico de 60 s o 5 min (`sp-window-toggle`), uso por procesador lógico y marca de las muestras de respaldo (serie `cpu.fallback`); disposición común en `_view-page.scss` | `app/features/cpu/`, `app/features/memory/` | ✅ Tarea 3.6 (primer PR) |
 | Vistas Almacenamiento y Red: lista de dispositivos de cada snapshot (aparecen y desaparecen solos), el elegido como `linkedSignal` y su gráfico | `app/features/storage/`, `app/features/network/` | ✅ Tarea 3.6 (segundo PR) |
+| Vista Procesos: tabla virtualizada con búsqueda y orden; detalle bajo demanda con `resource()`; el stream de procesos vive lo mismo que la vista | `app/features/processes/` | ✅ Tarea 3.7 |
 | Resto de vistas con datos | `features/` | ⏳ Fase 3 |
 
 ## Comunicación frontend ↔ backend
