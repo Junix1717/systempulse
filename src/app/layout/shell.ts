@@ -29,6 +29,7 @@ const NARROW_QUERY = '(max-width: 1099px)';
     '[attr.data-stream-id]': 'telemetry.streamId()',
     '[attr.data-received]': 'telemetry.received()',
     '[attr.data-samples]': 'samples()',
+    '[attr.data-max-gap-ms]': 'maxGapMs()',
   },
 })
 export class Shell {
@@ -42,6 +43,21 @@ export class Shell {
   protected readonly samples = computed(() => {
     this.telemetry.revision();
     return this.telemetry.series.length;
+  });
+
+  /**
+   * Mayor separación entre dos muestras seguidas de las series: tras minimizar
+   * y restaurar debe seguir siendo de un intervalo (tarea 3.8).
+   */
+  protected readonly maxGapMs = computed(() => {
+    this.telemetry.revision();
+    const times = this.telemetry.series.times;
+    let max: number | null = null;
+    for (let i = 1; i < times.length; i++) {
+      const gap = (times.at(i) ?? 0) - (times.at(i - 1) ?? 0);
+      max = Math.max(max ?? gap, gap);
+    }
+    return max;
   });
 
   private readonly narrow = signal(this.media?.matches ?? false);

@@ -71,6 +71,14 @@ impl Telemetry {
         }
     }
 
+    /// Pausa el envío a la ventana mientras está minimizada (tarea 3.8) y lo
+    /// reanuda al volver. Los streams siguen abiertos y el sampler, muestreando.
+    pub fn set_paused(&self, paused: bool) {
+        if let Some(Running { sampler, hub }) = self.lock().as_ref() {
+            hub.set_paused(sampler, paused);
+        }
+    }
+
     /// Apagado ordenado: cierra los streams, detiene el sampler y espera al
     /// hilo de reparto. Llamarlo dos veces no hace nada.
     pub fn shutdown(&self) {
@@ -78,11 +86,13 @@ impl Telemetry {
             return;
         };
         let streams = hub.close_all();
+        let sent = hub.sent();
         let stats = sampler.stats();
         sampler.shutdown();
         hub.join();
         tracing::info!(
             streams,
+            sent,
             cycles = stats.cycles,
             failed = stats.failed,
             skipped = stats.skipped,

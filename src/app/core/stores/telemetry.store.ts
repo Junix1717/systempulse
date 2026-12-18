@@ -7,6 +7,15 @@ import { TelemetryService, errorText } from '../tauri/telemetry.service';
 /** Muestras por serie: las del ring buffer del backend (5 min a 1 s, ADR 0006). */
 export const SERIES_CAPACITY = 300;
 
+/**
+ * Un snapshot que llega más de `GAP_FACTOR` intervalos después del anterior (y
+ * al menos `MIN_GAP_MS`) indica que faltan muestras: la ventana estuvo
+ * minimizada y el backend no envió nada (tarea 3.8). Se rellenan con
+ * `get_recent`.
+ */
+export const GAP_FACTOR = 2.5;
+export const MIN_GAP_MS = 1500;
+
 /** Claves de las series de `TelemetryStore.series`. */
 export const seriesKey = {
   cpuTotal: 'cpu.total',
@@ -99,9 +108,12 @@ export class TelemetryStore {
     return snapshot && memoryPct(snapshot);
   });
 
-  /** Snapshots en vivo que esperan a que termine la precarga. */
+  /** Snapshots en vivo que esperan a que termine una precarga. */
   private pending: Snapshot[] | null = [];
   private starting: Promise<void> | null = null;
+  /** `tsMs` de la última muestra y separación con la anterior, para ver huecos. */
+  private lastTs: number | null = null;
+  private spacing: number | null = null;
 
   /** Abre el stream y precarga el historial reciente, una sola vez. */
   start(): Promise<void> {
@@ -114,29 +126,53 @@ export class TelemetryStore {
    * se reconocen por su `tsMs`.
    */
   private async connect(): Promise<void> {
-    const stream = this.telemetry.openStream([], (snapshot) => {
-      this._received.update((n) => n + 1);
-      if (this.pending) this.pending.push(snapshot);
-      else this.ingest([snapshot]);
-    });
+    const stream = this.telemetry.openStream([], (snapshot) => this.onLive(snapshot));
     try {
       this._streamId.set(await stream.ready);
     } catch (err) {
       this._error.set(errorText(err));
       return;
     }
+    await this.backfill();
+  }
 
+  private onLive(snapshot: Snapshot): void {
+    this._received.update((n) => n + 1);
+    if (this.pending) {
+      this.pending.push(snapshot);
+    } else if (this.isAfterGap(snapshot.tsMs)) {
+      this.pending = [snapshot];
+      void this.backfill();
+    } else {
+      this.ingest([snapshot]);
+    }
+  }
+
+  /** Si el reloj retrocede la diferencia es negativa: no cuenta como hueco. */
+  private isAfterGap(tsMs: number): boolean {
+    if (this.lastTs === null || this.spacing === null) return false;
+    return tsMs - this.lastTs > Math.max(GAP_FACTOR * this.spacing, MIN_GAP_MS);
+  }
+
+  /**
+   * Añade las muestras del ring buffer del backend que faltan en las series y
+   * después los snapshots en vivo que esperaban. Sirve para la precarga al
+   * arrancar y para rellenar el hueco al restaurar la ventana.
+   */
+  private async backfill(): Promise<void> {
     let recent: Snapshot[] = [];
     try {
       recent = await this.telemetry.getRecent();
     } catch (err) {
-      // Sin historial los gráficos empiezan vacíos, pero los datos en vivo sirven.
-      console.warn('No se pudo precargar el historial reciente:', errorText(err));
+      // Sin historial queda un hueco en los gráficos, pero los datos en vivo sirven.
+      console.warn('No se pudo leer el historial reciente:', errorText(err));
     }
+    const have = new Set(this.series.times.toArray());
     const known = new Set(recent.map((snapshot) => snapshot.tsMs));
+    const missing = recent.filter((snapshot) => !have.has(snapshot.tsMs));
     const live = (this.pending ?? []).filter((snapshot) => !known.has(snapshot.tsMs));
     this.pending = null;
-    this.ingest([...recent, ...live]);
+    this.ingest([...missing, ...live]);
   }
 
   /**
@@ -146,7 +182,13 @@ export class TelemetryStore {
   private ingest(snapshots: Snapshot[]): void {
     const last = snapshots.at(-1);
     if (!last) return;
-    for (const snapshot of snapshots) this.series.push(snapshot.tsMs, seriesValues(snapshot));
+    for (const snapshot of snapshots) {
+      this.series.push(snapshot.tsMs, seriesValues(snapshot));
+      if (this.lastTs !== null && snapshot.tsMs > this.lastTs) {
+        this.spacing = snapshot.tsMs - this.lastTs;
+      }
+      this.lastTs = snapshot.tsMs;
+    }
     this._latest.set(last);
     this._revision.update((n) => n + 1);
   }
