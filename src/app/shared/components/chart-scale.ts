@@ -1,4 +1,12 @@
-import { ByteUnits, Metric, formatBits, formatPercent, formatRate } from '../pipes/format';
+import {
+  ByteUnits,
+  DEFAULT_UNITS,
+  Metric,
+  Units,
+  formatBits,
+  formatPercent,
+  formatRate,
+} from '../pipes/format';
 
 /** Eje Y de un gráfico: cómo se rotula y hasta dónde llega. */
 export interface ChartScale {
@@ -45,3 +53,8 @@ export const BITS_SCALE: ChartScale = {
   format: formatBits,
   ceiling: (max) => niceCeiling(Math.max(max * 8, 80_000), 1000) / 8,
 };
+
+/** Datos de red en **bytes/s**, rotulados en la unidad elegida. */
+export function networkScale(units: Units = DEFAULT_UNITS): ChartScale {
+  return units.network === 'bits' ? BITS_SCALE : rateScale(units.bytes);
+}

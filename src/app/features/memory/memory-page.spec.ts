@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 
 import type { Snapshot } from '../../core/generated/Snapshot';
+import { SettingsStore } from '../../core/stores/settings.store';
 import { TelemetryStore } from '../../core/stores/telemetry.store';
 import { testSnapshot } from '../../core/tauri/testing';
 import { CHART_INIT } from '../../shared/components/echarts';
@@ -32,7 +33,12 @@ describe('MemoryPage', () => {
   });
 
   async function setup(recent: Snapshot[]) {
-    mockIPC((cmd) => (cmd === 'subscribe' ? 1 : recent));
+    mockIPC((cmd, payload) => {
+      if (cmd === 'subscribe') return 1;
+      if (cmd === 'update_settings') return (payload as { settings: unknown }).settings;
+      if (cmd === 'set_window_theme') return null;
+      return recent;
+    });
     await TestBed.inject(TelemetryStore).start();
     const fixture = TestBed.createComponent(MemoryPage);
     await fixture.whenStable();
@@ -41,6 +47,7 @@ describe('MemoryPage', () => {
     const fact = (id: string) => page.querySelector(`[data-testid="fact-${id}"]`);
     return {
       page,
+      fixture,
       value: (id: string) => plain(fact(id)?.querySelector('dd')?.textContent),
       reason: (id: string) => fact(id)?.querySelector('.sp-unavailable')?.getAttribute('title'),
       note: (id: string) => plain(fact(id)?.querySelector('.sp-caption')?.textContent),
@@ -84,6 +91,14 @@ describe('MemoryPage', () => {
   it('says so when there is no page file', async () => {
     const { value } = await setup([sample([0, 0])]);
     expect(value('pagefile')).toBe('Sin archivo de paginación');
+  });
+
+  it('switches to decimal units as soon as they are chosen', async () => {
+    const { value, fixture } = await setup([sample([GIB / 2, 8 * GIB])]);
+    await TestBed.inject(SettingsStore).update({ byteUnits: 'decimal' });
+    await fixture.whenStable();
+    expect(value('total')).toBe('17,2 GB');
+    expect(value('pagefile')).toBe('536,9 MB de 8,6 GB');
   });
 
   it('waits for the first sample', async () => {

@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 
+import { SettingsStore } from '../../core/stores/settings.store';
 import { StaticInfoStore } from '../../core/stores/static-info.store';
 import {
   TelemetryStore,
@@ -8,26 +9,18 @@ import {
   seriesKey,
 } from '../../core/stores/telemetry.store';
 import {
-  BITS_SCALE,
   ChartScale,
   PERCENT_SCALE,
+  networkScale,
   rateScale,
 } from '../../shared/components/chart-scale';
 import { Resource } from '../../shared/components/line-segments';
 import { MetricCard } from '../../shared/components/metric-card';
 import { Unavailable } from '../../shared/components/unavailable';
-import {
-  NO_DATA,
-  formatBits,
-  formatBytes,
-  formatDuration,
-  formatFrequency,
-  formatPercent,
-  formatRate,
-} from '../../shared/pipes/format';
+import { NO_DATA, formatDuration, formatFrequency, formatPercent } from '../../shared/pipes/format';
 
-/** Muestras de los minigráficos: 60 s al intervalo por defecto (1 s). */
-const SPARKLINE_POINTS = 60;
+/** Tiempo que cubren los minigráficos. */
+const SPARKLINE_MS = 60_000;
 
 interface Card {
   resource: Resource;
@@ -59,8 +52,12 @@ interface Fact {
 export class OverviewPage {
   private readonly staticInfo = inject(StaticInfoStore);
   private readonly telemetry = inject(TelemetryStore);
+  private readonly settings = inject(SettingsStore);
 
-  protected readonly points = SPARKLINE_POINTS;
+  /** Muestras que caben en 60 s con el intervalo elegido (60 a 1 s, 12 a 5 s). */
+  protected readonly points = computed(() =>
+    Math.max(2, Math.round(SPARKLINE_MS / this.settings.intervalMs())),
+  );
   protected readonly streamError = this.telemetry.error;
   protected readonly infoError = this.staticInfo.error;
 
@@ -70,8 +67,9 @@ export class OverviewPage {
     const noRate = 'Aún no hay dos lecturas para calcular la velocidad';
     const disk = snapshot && diskTotals(snapshot);
     const network = snapshot && networkTotals(snapshot);
-    const rate = (bytes: number | null | undefined) => formatRate(bytes) ?? NO_DATA;
-    const bits = (bytes: number | null | undefined) => formatBits(bytes) ?? NO_DATA;
+    const format = this.settings.format();
+    const rate = (bytes: number | null | undefined) => format.rate(bytes) ?? NO_DATA;
+    const speed = (bytes: number | null | undefined) => format.network(bytes) ?? NO_DATA;
 
     return [
       {
@@ -88,25 +86,25 @@ export class OverviewPage {
         value: formatPercent(this.telemetry.memoryUsedPct()),
         reason: snapshot ? 'Windows no dio un valor válido' : waiting,
         secondary: snapshot
-          ? `${formatBytes(snapshot.memory.usedBytes)} de ${formatBytes(snapshot.memory.totalBytes)}`
+          ? `${format.bytes(snapshot.memory.usedBytes)} de ${format.bytes(snapshot.memory.totalBytes)}`
           : '',
         ...this.history(seriesKey.memoryUsedPct, PERCENT_SCALE),
       },
       {
         resource: 'disk',
         title: 'Disco',
-        value: formatRate(disk?.total),
+        value: format.rate(disk?.total),
         reason: snapshot ? noRate : waiting,
         secondary: `Lectura: ${rate(disk?.read)} · Escritura: ${rate(disk?.write)}`,
-        ...this.history(seriesKey.diskTotal, rateScale()),
+        ...this.history(seriesKey.diskTotal, rateScale(format.units.bytes)),
       },
       {
         resource: 'network',
         title: 'Red',
-        value: formatBits(network?.total),
+        value: format.network(network?.total),
         reason: !snapshot ? waiting : snapshot.networks.length ? noRate : 'Sin red activa',
-        secondary: `Bajada: ${bits(network?.rx)} · Subida: ${bits(network?.tx)}`,
-        ...this.history(seriesKey.networkTotal, BITS_SCALE),
+        secondary: `Bajada: ${speed(network?.rx)} · Subida: ${speed(network?.tx)}`,
+        ...this.history(seriesKey.networkTotal, networkScale(format.units)),
       },
     ];
   });
@@ -123,7 +121,7 @@ export class OverviewPage {
       { label: 'Núcleos', value: cores?.join(' · ') ?? null, reason },
       { label: 'Velocidad base', value: formatFrequency(info?.baseFreqMhz), reason },
       { label: 'Temperatura de CPU', value: null, reason: 'No disponible sin driver' },
-      { label: 'Memoria', value: formatBytes(info?.totalMemoryBytes), reason },
+      { label: 'Memoria', value: this.settings.format().bytes(info?.totalMemoryBytes), reason },
       { label: 'Windows', value: info?.osVersion ?? null, reason },
       { label: 'Equipo', value: info?.hostname ?? null, reason },
       { label: 'Tiempo encendido', value: this.uptime(), reason },
@@ -141,7 +139,7 @@ export class OverviewPage {
   private history(key: string, scale: ChartScale): Pick<Card, 'series' | 'max'> {
     // El buffer no es un signal: `revision` avisa de que cambió.
     this.telemetry.revision();
-    const series = this.telemetry.series.get(key)?.tail(SPARKLINE_POINTS) ?? [];
+    const series = this.telemetry.series.get(key)?.tail(this.points()) ?? [];
     return { series, max: scale.ceiling(Math.max(0, ...series.map((value) => value ?? 0))) };
   }
 }

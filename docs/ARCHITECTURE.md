@@ -73,13 +73,14 @@ Hexagonal ligera en tres capas:
 | Componente raíz | `app/app.ts` | ✅ Crea `ThemeService` y muestra la ruta activa |
 | Rutas de la 3.1: `''` → `overview` dentro del shell; `/dev/styleguide` solo en desarrollo (`canMatch: isDevMode`); ambas con carga diferida | `app/app.routes.ts`, `features/styleguide/` | ✅ Tarea 3.1 |
 | Sistema de diseño: tokens `--sp-*` (mixins `light-theme`/`dark-theme`; sin `data-theme`, sigue a `prefers-color-scheme` para no destellar), reset con foco visible y `prefers-reduced-motion`, tipografía (`tabular-nums`) y primitivas (`sp-panel`, `sp-button`, `sp-table`, `sp-unavailable`…) | `src/styles/` | ✅ Tarea 3.1 |
-| `ThemeService` (signals `mode` y `resolved`; pone `data-theme` en `<html>`) y `setWindowTheme` (barra nativa) | `app/core/theme/`, `app/core/tauri/window-theme.ts` | ✅ Tarea 3.1 |
+| `ThemeService` (signals `mode` y `resolved`; pone `data-theme` en `<html>`) y `setWindowTheme` (barra nativa). Desde la 3.9, `SettingsStore` le pone el modo guardado | `app/core/theme/`, `app/core/tauri/window-theme.ts` | ✅ Tarea 3.1 |
+| `SettingsService` (`get_settings`, `update_settings`, sin estado) y `SettingsStore` (raíz): lo carga el shell; `update(cambio)` guarda en cola, uno tras otro, sobre los ajustes vigentes, y si falla no cambia nada. Expone `units` y `format` (formatos con las unidades elegidas) para que las vistas las lean dentro de sus `computed` | `app/core/tauri/settings.service.ts`, `app/core/stores/settings.store.ts` | ✅ Tarea 3.9 |
 | `TelemetryService`: comandos IPC de telemetría, sin estado. `openStream` devuelve un `TelemetryStream` que se puede cerrar incluso antes de que el backend dé su id | `app/core/tauri/telemetry.service.ts` | ✅ Tarea 3.3 |
 | Stores: `TelemetryStore` (única suscripción del sistema, precarga, `latest`, `series` y `revision`), `StaticInfoStore` y `ProcessStore` (uno por vista, abre y cierra el stream de procesos) | `app/core/stores/` | ✅ Tarea 3.3 |
 | `SeriesBuffer` (circular, `Float64Array`, huecos como `NaN`) y `SeriesGroup` (series con eje de tiempo común; las de dispositivos que desaparecen se descartan al salir de la ventana) | `app/core/series/` | ✅ Tarea 3.3 |
 | Tipos generados con `ts-rs` (uno por archivo: `Snapshot.ts`, `CpuMetrics.ts`…) | `app/core/generated/` | ✅ Tarea 2.1. Los escribe `cargo test`; el CI falla si están desactualizados. Fuera de ESLint y Prettier |
 | Shell: barra lateral con las 11 secciones (`sections.ts`), plegable (botón y `matchMedia` < 1100 px), atajos `Ctrl+1…7` y `<router-outlet>` del contenido | `app/layout/` | ✅ Tarea 3.2 |
-| Rutas hijas del shell, cada una con carga diferida: `overview`, `cpu`, `memory`, `storage`, `network`, `processes`, `settings` (provisionales con `PendingView`) y las 4 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
+| Rutas hijas del shell, cada una con carga diferida: `overview`, `cpu`, `memory`, `storage`, `network`, `processes`, `settings` (provisionales con `PendingView` hasta tener su vista) y las 4 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
 | Iconos (`<sp-icon>`, trazados de Fluent UI System Icons, MIT) y `PendingView` | `app/shared/icons/`, `app/shared/components/` | ✅ Tarea 3.2 |
 | Formatos de métricas (funciones puras y pipes) y componentes SVG: `sp-metric-card`, `sp-sparkline`, `sp-gauge`, `sp-core-grid`, `sp-unavailable`. Reciben valores por `input`; ninguno conoce los stores | `app/shared/pipes/`, `app/shared/components/` | ✅ Tarea 3.4 |
 | `sp-chart` (una instancia de ECharts por gráfico, actualizada con `setOption` y liberada al destruirlo; ECharts solo se importa en `echarts.ts`) y `sp-data-table` (scroll virtual de la CDK) | `app/shared/components/` | ✅ Tarea 3.4 |
@@ -87,7 +88,7 @@ Hexagonal ligera en tres capas:
 | Vistas CPU y Memoria: cifras, gráfico de 60 s o 5 min (`sp-window-toggle`), uso por procesador lógico y marca de las muestras de respaldo (serie `cpu.fallback`); disposición común en `_view-page.scss` | `app/features/cpu/`, `app/features/memory/` | ✅ Tarea 3.6 (primer PR) |
 | Vistas Almacenamiento y Red: lista de dispositivos de cada snapshot (aparecen y desaparecen solos), el elegido como `linkedSignal` y su gráfico | `app/features/storage/`, `app/features/network/` | ✅ Tarea 3.6 (segundo PR) |
 | Vista Procesos: tabla virtualizada con búsqueda y orden; detalle bajo demanda con `resource()`; el stream de procesos vive lo mismo que la vista | `app/features/processes/` | ✅ Tarea 3.7 |
-| Resto de vistas con datos | `features/` | ⏳ Fase 3 |
+| Vista Configuración: intervalo, tema y unidades con botones de opción nativos; cada cambio se guarda y se aplica al momento; si el guardado falla, la vista vuelve a marcar el valor guardado y explica el motivo | `app/features/settings/` | ✅ Tarea 3.9 |
 
 ## Comunicación frontend ↔ backend
 

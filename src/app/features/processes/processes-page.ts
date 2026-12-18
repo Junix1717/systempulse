@@ -5,36 +5,41 @@ import { ProcessStore } from '../../core/stores/process.store';
 import { TelemetryService, errorText } from '../../core/tauri/telemetry.service';
 import { DataTable, RowId, TableColumn, TableSort } from '../../shared/components/data-table';
 import { Unavailable } from '../../shared/components/unavailable';
-import { formatBytes, formatPercent } from '../../shared/pipes/format';
+import { SettingsStore } from '../../core/stores/settings.store';
+import { MetricFormat, formatPercent, metricFormat } from '../../shared/pipes/format';
 
 /** Columnas de la tabla, en el orden del Administrador de tareas. */
-export const PROCESS_COLUMNS: readonly TableColumn<ProcessMetrics>[] = [
-  { key: 'name', label: 'Nombre', text: (p) => p.name, sortValue: (p) => p.name },
-  {
-    key: 'pid',
-    label: 'PID',
-    numeric: true,
-    width: '5.5rem',
-    text: (p) => String(p.pid),
-    sortValue: (p) => p.pid,
-  },
-  {
-    key: 'cpu',
-    label: 'CPU',
-    numeric: true,
-    width: '5.5rem',
-    text: (p) => formatPercent(p.cpuPct),
-    sortValue: (p) => p.cpuPct,
-  },
-  {
-    key: 'memory',
-    label: 'Memoria',
-    numeric: true,
-    width: '7.5rem',
-    text: (p) => formatBytes(p.memoryBytes),
-    sortValue: (p) => p.memoryBytes,
-  },
-];
+export function processColumns(
+  format: MetricFormat = metricFormat(),
+): readonly TableColumn<ProcessMetrics>[] {
+  return [
+    { key: 'name', label: 'Nombre', text: (p) => p.name, sortValue: (p) => p.name },
+    {
+      key: 'pid',
+      label: 'PID',
+      numeric: true,
+      width: '5.5rem',
+      text: (p) => String(p.pid),
+      sortValue: (p) => p.pid,
+    },
+    {
+      key: 'cpu',
+      label: 'CPU',
+      numeric: true,
+      width: '5.5rem',
+      text: (p) => formatPercent(p.cpuPct),
+      sortValue: (p) => p.cpuPct,
+    },
+    {
+      key: 'memory',
+      label: 'Memoria',
+      numeric: true,
+      width: '7.5rem',
+      text: (p) => format.bytes(p.memoryBytes),
+      sortValue: (p) => p.memoryBytes,
+    },
+  ];
+}
 
 /**
  * Búsqueda por nombre (sin distinguir mayúsculas) o por PID: si el texto son
@@ -75,7 +80,8 @@ export class ProcessesPage {
   private readonly telemetry = inject(TelemetryService);
   protected readonly store = inject(ProcessStore);
 
-  protected readonly columns = PROCESS_COLUMNS;
+  private readonly settings = inject(SettingsStore);
+  protected readonly columns = computed(() => processColumns(this.settings.format()));
   protected readonly rowId = (process: ProcessMetrics): RowId => process.pid;
   protected readonly query = signal('');
   protected readonly sort = signal<TableSort | null>({ key: 'cpu', direction: 'desc' });
@@ -129,7 +135,8 @@ export class ProcessesPage {
 
   protected readonly formatStart = formatStart;
   protected readonly cpu = (process: ProcessMetrics | null) => formatPercent(process?.cpuPct);
-  protected readonly memory = (process: ProcessMetrics | null) => formatBytes(process?.memoryBytes);
+  protected readonly memory = (process: ProcessMetrics | null) =>
+    this.settings.format().bytes(process?.memoryBytes);
 
   protected onSearch(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);

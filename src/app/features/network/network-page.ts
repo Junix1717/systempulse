@@ -1,11 +1,12 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 
 import type { NetworkMetrics } from '../../core/generated/NetworkMetrics';
+import { SettingsStore } from '../../core/stores/settings.store';
 import { TelemetryStore, networkTotals, seriesKey } from '../../core/stores/telemetry.store';
 import { Chart, ChartSeries } from '../../shared/components/chart';
-import { BITS_SCALE } from '../../shared/components/chart-scale';
+import { networkScale } from '../../shared/components/chart-scale';
 import { TIME_WINDOWS, WindowToggle } from '../../shared/components/window-toggle';
-import { NO_DATA, formatBits, formatBytes } from '../../shared/pipes/format';
+import { MetricFormat, NO_DATA, metricFormat } from '../../shared/pipes/format';
 
 export interface Interface {
   id: string;
@@ -17,16 +18,22 @@ export interface Interface {
   sent: string;
 }
 
-/** Datos de una interfaz tal como se muestran (velocidades en bits/s, D13). */
-export function describeInterface(network: NetworkMetrics): Interface {
+/**
+ * Datos de una interfaz tal como se muestran: velocidades en bits/s por
+ * defecto (D13) o en la unidad elegida en Configuración.
+ */
+export function describeInterface(
+  network: NetworkMetrics,
+  format: MetricFormat = metricFormat(),
+): Interface {
   return {
     id: network.id,
     name: network.name,
     adapter: network.adapter,
-    rx: formatBits(network.rxBps) ?? NO_DATA,
-    tx: formatBits(network.txBps) ?? NO_DATA,
-    received: formatBytes(network.rxTotalBytes) ?? NO_DATA,
-    sent: formatBytes(network.txTotalBytes) ?? NO_DATA,
+    rx: format.network(network.rxBps) ?? NO_DATA,
+    tx: format.network(network.txBps) ?? NO_DATA,
+    received: format.bytes(network.rxTotalBytes) ?? NO_DATA,
+    sent: format.bytes(network.txTotalBytes) ?? NO_DATA,
   };
 }
 
@@ -42,22 +49,25 @@ export function describeInterface(network: NetworkMetrics): Interface {
 })
 export class NetworkPage {
   private readonly telemetry = inject(TelemetryStore);
+  private readonly settings = inject(SettingsStore);
 
-  protected readonly scale = BITS_SCALE;
+  protected readonly scale = computed(() => networkScale(this.settings.units()));
   protected readonly windowMs = signal(TIME_WINDOWS[0].ms);
   protected readonly streamError = this.telemetry.error;
   protected readonly waiting = computed(() => this.telemetry.latest() === null);
 
-  protected readonly interfaces = computed(() =>
-    (this.telemetry.latest()?.networks ?? []).map(describeInterface),
-  );
+  protected readonly interfaces = computed(() => {
+    const format = this.settings.format();
+    return (this.telemetry.latest()?.networks ?? []).map((n) => describeInterface(n, format));
+  });
 
   /** Tráfico de todas las interfaces, si hay más de una. */
   protected readonly totals = computed(() => {
     const snapshot = this.telemetry.latest();
     if (!snapshot || snapshot.networks.length < 2) return null;
     const { rx, tx } = networkTotals(snapshot);
-    return { rx: formatBits(rx) ?? NO_DATA, tx: formatBits(tx) ?? NO_DATA };
+    const format = this.settings.format();
+    return { rx: format.network(rx) ?? NO_DATA, tx: format.network(tx) ?? NO_DATA };
   });
 
   /** La elegida; si desaparece (se desconecta), la primera de la lista. */

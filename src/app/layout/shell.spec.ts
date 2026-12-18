@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 
 import { routes } from '../app.routes';
+import { DEFAULT_SETTINGS } from '../core/stores/settings.store';
 import { TEST_STATIC_INFO } from '../core/tauri/testing';
 import { SECTIONS } from './sections';
 
@@ -24,6 +25,7 @@ describe('Shell', () => {
       if (cmd === 'get_static_info') return TEST_STATIC_INFO;
       if (cmd === 'subscribe') return ++subscriptions;
       if (cmd === 'get_recent') return [];
+      if (cmd === 'get_settings') return DEFAULT_SETTINGS;
       return null;
     });
     TestBed.configureTestingModule({ providers: [provideRouter(routes)] });

@@ -24,7 +24,7 @@ Fuentes: [BRIEF.md](BRIEF.md) §3–§4 (requisitos del usuario) y [PHASE0.md](P
 | RF-10 | Detección de anomalías | v0.4 | Alta (estadística) | ⏳ |
 | RF-11 | Diagnóstico del sistema | v0.4 | Media-alta | ⏳ |
 | RF-12 | Exportación CSV/JSON | v0.2 | Alta | ⏳ |
-| RF-13 | Configuración | v0.1 (mínima) | Alta | 🔄 Backend en la 3.12 (`settings.json`, intervalo en caliente); interfaz en la 3.9; almacenamiento en la 4.7 |
+| RF-13 | Configuración | v0.1 (mínima) | Alta | 🔄 Intervalo, tema y unidades hechos: backend en la 3.12 (`settings.json`, intervalo en caliente) e interfaz en la 3.9 (vista Configuración, cambios sin reiniciar). Falta el almacenamiento, en la 4.7 |
 
 El detalle de lo que incluye el MVP (v0.1) en cada vista está en PHASE0 §11 ([ADR 0003](adr/0003-alcance-mvp.md)).
 
