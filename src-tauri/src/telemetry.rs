@@ -4,6 +4,7 @@
 //! `systempulse_core::engine::stream` (ADR 0001).
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use systempulse_core::engine::{
     Sampler, SamplerConfig, SinkClosed, SnapshotSink, StreamHub, SystemSource,
@@ -29,12 +30,17 @@ pub struct Telemetry {
 }
 
 impl Telemetry {
-    /// Arranca el sampler con los recolectores reales y lee los datos fijos.
+    /// Arranca el sampler con los recolectores reales y el intervalo de los
+    /// ajustes, y lee los datos fijos.
     ///
     /// Si el sampler no arranca, la app sigue abierta (para poder mostrar el
     /// error) y los comandos lo devuelven.
-    pub fn start() -> Self {
-        let running = Sampler::spawn(SamplerConfig::default(), SystemSource::new)
+    pub fn start(interval: Duration) -> Self {
+        let config = SamplerConfig {
+            interval,
+            ..SamplerConfig::default()
+        };
+        let running = Sampler::spawn(config, SystemSource::new)
             .and_then(|sampler| {
                 let hub = StreamHub::spawn(&sampler)?;
                 Ok(Running { sampler, hub })
@@ -68,6 +74,13 @@ impl Telemetry {
     pub fn close_all_streams(&self) {
         if let Some(running) = self.lock().as_ref() {
             running.hub.close_all();
+        }
+    }
+
+    /// Cambia el intervalo del sampler en caliente (tarea 3.12).
+    pub fn set_interval(&self, interval: Duration) {
+        if let Some(running) = self.lock().as_ref() {
+            running.sampler.set_interval(interval);
         }
     }
 

@@ -1,7 +1,7 @@
 //! Rutas de los datos locales de SystemPulse.
 //!
 //! Todo vive bajo `%LOCALAPPDATA%\SystemPulse` (PHASE0 §9): la base de datos
-//! (Fase 4) y los logs. Nada sale del equipo.
+//! (Fase 4), los logs y los ajustes del usuario. Nada sale del equipo.
 //!
 //! No se usa la ruta que propone Tauri (`app_local_data_dir`), que se basa en el
 //! identificador del bundle (`io.github.junix1717.systempulse`): el núcleo no
@@ -28,6 +28,12 @@ pub fn data_dir() -> Option<PathBuf> {
 #[must_use]
 pub fn logs_dir() -> Option<PathBuf> {
     data_dir().map(|dir| dir.join("logs"))
+}
+
+/// Ajustes del usuario: `%LOCALAPPDATA%\SystemPulse\settings.json` (tarea 3.12).
+#[must_use]
+pub fn settings_file() -> Option<PathBuf> {
+    data_dir().map(|dir| dir.join("settings.json"))
 }
 
 /// Lógica de [`data_dir`] separada de la lectura del entorno, para poder

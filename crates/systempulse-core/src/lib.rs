@@ -7,6 +7,7 @@
 //! Los módulos se añaden cuando cada uno tiene contenido real.
 
 pub mod collect;
+pub mod config;
 pub mod engine;
 pub mod error;
 pub mod model;
