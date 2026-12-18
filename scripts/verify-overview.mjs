@@ -20,9 +20,12 @@ const shotsDir = shotsArg > 0 ? process.argv[shotsArg + 1] : null;
 const cdp = await connect(port);
 await cdp.evaluate(`document.querySelector('.sidebar__link[href="/overview"]').click()`);
 
+// Primero el DOM y después el backend: lo que muestra la pantalla ya está en el
+// ring buffer cuando se pide `get_recent`. Al revés, un snapshot que llega
+// durante la llamada deja el DOM más nuevo que lo leído (la carrera que hacía
+// fallar 1 de cada 5 lecturas en la 3.9).
 const readCards = () =>
   cdp.evaluate(`(async () => {
-    const recent = await window.__TAURI_INTERNALS__.invoke('get_recent');
     const cards = Object.fromEntries(['cpu', 'memory', 'disk', 'network'].map((id) => {
       const card = document.querySelector('[data-testid="card-' + id + '"]');
       return [id, {
@@ -30,7 +33,8 @@ const readCards = () =>
         lines: card.querySelectorAll('polyline').length,
       }];
     }));
-    return { cards, recent: recent.slice(-2) };
+    const recent = await window.__TAURI_INTERNALS__.invoke('get_recent');
+    return { cards, recent: recent.slice(-3) };
   })()`);
 
 const number = (value) =>
@@ -67,8 +71,9 @@ await sleep(3000);
 const samples = [];
 for (let i = 0; i < 5; i++) {
   const { cards, recent } = await readCards();
-  // La lectura puede caer entre dos muestras: vale cualquiera de las dos últimas,
-  // pero las cuatro tarjetas deben salir de la misma.
+  // El DOM puede ir un snapshot por detrás (el repintado aún no ocurrió) y
+  // pueden llegar más mientras se pide `get_recent`: vale cualquiera de las tres
+  // últimas, pero las cuatro tarjetas deben salir de la misma.
   const matches = recent.some((snapshot) => {
     const want = expected(snapshot);
     return Object.keys(want).every((id) => cards[id].value === want[id]);

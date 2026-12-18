@@ -62,6 +62,21 @@ Crate: `rusqlite` con la feature `bundled` (incluye SQLite, sin depender de una 
 - Limita la respuesta a unos **2.000 puntos por serie**, que es lo útil para un gráfico.
 - Objetivo: una consulta de 30 días en < 200 ms (tarea 4.5).
 
+## Medición previa de memoria (2026-12-18)
+
+Antes de diseñar la Fase 4 se midió cuánta memoria añade SQLite, porque el working set del backend tiene poco margen frente a los 40 MB del ADR 0005. Se hizo con un programa aparte, **fuera del repositorio** (`rusqlite` 0.44 con `bundled` no es todavía dependencia del producto): el esquema de este documento con WAL, `synchronous=NORMAL` y `auto_vacuum=INCREMENTAL`, una conexión que escribe y otra de solo lectura, los datos de **toda la retención** (48 h crudas cada 5 s, 30 días por minuto, 365 días por hora y 7 días de procesos, con 2 volúmenes y 2 interfaces) y después 24 h simuladas: un lote cada 30 s, agregados por minuto y por hora, retención y consultas de historial. Cada caché en un proceso propio. Las cifras que valen para el backend son los **incrementos**, no los totales.
+
+| `cache_size` por conexión | Añadido estable (working set) | Añadido en el pico | Añadido (memoria privada) |
+| --- | --- | --- | --- |
+| 2 MB (por defecto de SQLite) | +5,3 MB | +7,3 MB | +3,6 MB |
+| 1 MB | +3,3 MB | +4,4 MB | +2,2 MB |
+| 512 KB | +3,3 MB | +3,7 MB | +2,3 MB |
+| 256 KB | +2,9 MB | +2,9 MB | +1,8 MB |
+
+- La memoria no crece en 24 h simuladas con ninguna caché. La base se queda en **27 MB** (estimación anterior: < 50 MB). Un lote de 30 s con sus agregados cuesta ~17 ms.
+- **El pico lo da la consulta de 30 días:** ~3 MB de montículo de SQLite con cualquier caché, porque `GROUP BY (ts/cubo)*cubo` ordena en memoria (`temp_store=MEMORY`). Leer las filas en orden de `ts` (la PK) y agrupar en Rust da el mismo resultado con **1,2 MB y 13 ms**, frente a 3,8 MB y 44 ms (caché de 512 KB). Las cuatro consultas (2 h, 7 d, 30 d, 365 d) tardaron ≤ 52 ms, pero con los archivos en la caché de disco de Windows; en frío se mide en la 4.5.
+- **Propuesta para la Fase 4:** `cache_size` de 512 KB por conexión y agregación del historial en Rust. Con el backend estable en 35,2 MB (TESTING, «Estabilidad de 3 horas»), quedaría en unos 38–39 MB: dentro de los 40, con poco margen.
+
 ## Pendiente (tarea 4.1 y siguientes)
 
 - Tipos SQL exactos e índices.
