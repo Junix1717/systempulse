@@ -8,8 +8,8 @@ mod commands;
 mod logging;
 mod telemetry;
 
-use tauri::Manager;
 use tauri::webview::PageLoadEvent;
+use tauri::{Manager, WindowEvent};
 
 use crate::telemetry::Telemetry;
 
@@ -36,6 +36,17 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 webview.state::<Telemetry>().close_all_streams();
+            }
+        })
+        // Con la ventana minimizada nadie ve los datos: se pausa el envío
+        // (tarea 3.8). WebView2 no avisa a la página (`visibilitychange` no
+        // llega), así que lo decide el backend. Minimizar y restaurar llegan
+        // como `Resized`; el hub ignora los avisos repetidos.
+        .on_window_event(|window, event| {
+            if let WindowEvent::Resized(size) = event {
+                let minimized = window.is_minimized().unwrap_or(false);
+                tracing::trace!(?size, minimized, "ventana redimensionada");
+                window.state::<Telemetry>().set_paused(minimized);
             }
         })
         // Registra los comandos que el frontend puede llamar con `invoke`.

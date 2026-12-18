@@ -201,6 +201,7 @@ TelemetryService ──► TelemetryStore.latest (signal) + SeriesBuffer + revis
 3. **Ritmo:** la UI recibe exactamente lo que produce el sampler (1 Hz por defecto). No hay temporizadores en el frontend.
 4. **Tamaño de los mensajes:** un snapshot sin procesos son unos pocos KB de JSON; con ~310 procesos, unos 40–50 KB por segundo y solo mientras la vista Procesos esté abierta. Si la medición de la 3.7 muestra que es un problema (riesgo R7), se pasaría a enviar diferencias; no se hace por adelantado.
 5. **Pausa (3.8):** con la ventana minimizada u oculta (`visibilitychange` en WebView2 y eventos de ventana de Tauri), el frontend cancela sus suscripciones y el backend deja de enviar. El sampler **sigue** muestreando, porque la Fase 4 persistirá datos sin la UI. Al volver, `get_recent()` rellena el hueco.
+   - **Cambio aprobado el 2026-12-18:** WebView2 no emite `visibilitychange` al minimizar ni al ocultar la ventana, así que la pausa la hace el **backend** (`on_window_event` → `StreamHub::set_paused`) sin cerrar los streams; el frontend solo rellena el hueco con `get_recent()` al ver el salto de tiempo. Ocultar la ventana no genera eventos: el modo bandeja (v0.3) llamará a la pausa él mismo.
 6. **Recarga de la página:** el backend cierra las suscripciones antiguas al empezar a cargar la página nueva (`on_page_load`, implementado en la 3.11; lección de la 1.7).
 7. **Cambio de intervalo (3.12):** `watch` → el sampler aplica el nuevo plazo en el siguiente ciclo; la UI no necesita reconectarse.
 

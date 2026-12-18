@@ -115,6 +115,42 @@ describe('telemetry stores', () => {
     expect(cpuSeries(store)?.length).toBe(SERIES_CAPACITY);
   });
 
+  it('fills the gap left while the window was minimized', async () => {
+    const store = TestBed.inject(TelemetryStore);
+    await store.start();
+    backend.send(testSnapshot(1, 1000));
+    backend.send(testSnapshot(2, 2000));
+
+    // Minimizada de 3000 a 5000: el backend no envió nada, pero las muestró.
+    const recent = deferred<Snapshot[]>();
+    backend.recent = recent.promise;
+    backend.send(testSnapshot(6, 6000));
+    backend.send(testSnapshot(7, 7000));
+    expect(store.cpuTotalPct()).toBe(2); // espera al historial para no desordenar
+    recent.resolve([2000, 3000, 4000, 5000, 6000].map((ts) => testSnapshot(ts / 1000, ts)));
+    await settle();
+
+    expect(store.series.times.toArray()).toEqual([1000, 2000, 3000, 4000, 5000, 6000, 7000]);
+    expect(cpuSeries(store)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(store.cpuTotalPct()).toBe(7);
+
+    // Después, a ritmo normal, no vuelve a pedir el historial.
+    const getRecent = vi.spyOn(TestBed.inject(TelemetryService), 'getRecent');
+    backend.send(testSnapshot(8, 8000));
+    expect(cpuSeries(store)?.at(-1)).toBe(8);
+    expect(getRecent).not.toHaveBeenCalled();
+  });
+
+  it('does not take a slower interval or a clock change for a gap', async () => {
+    const store = TestBed.inject(TelemetryStore);
+    await store.start();
+    const getRecent = vi.spyOn(TestBed.inject(TelemetryService), 'getRecent');
+    for (const ts of [1000, 2000, 3000, 3500, 1000, 2000]) backend.send(testSnapshot(1, ts));
+    // Ni el reloj que retrocede ni 1,4 s (por debajo de MIN_GAP_MS) cuentan como hueco.
+    backend.send(testSnapshot(1, 3400));
+    expect(getRecent).not.toHaveBeenCalled();
+  });
+
   it('keeps the live data if the history cannot be read', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const failed = Promise.reject(new Error('sin historial'));

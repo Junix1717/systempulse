@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Pausa con la ventana minimizada: el backend deja de enviar datos a la interfaz (y de recolectar procesos) mientras nadie los ve; al restaurar, los gráficos se rellenan sin hueco. Script `verify-pause.mjs` (tarea 3.8).
 - Vista Procesos: tabla virtualizada con nombre, PID, CPU y memoria privada; búsqueda por nombre o PID; orden por columna; panel de detalle con ruta, usuario, inicio y proceso padre (que se puede abrir), con aviso «Parcial» cuando Windows niega datos sin permisos. Script `verify-processes.mjs` (tarea 3.7).
 - Vistas Almacenamiento y Red: volúmenes con etiqueta, tipo, barra de capacidad (avisa por encima del 90 %), libre y actividad, y el gráfico del elegido; interfaces activas con adaptador, bajada y subida en bits/s, totales desde que se activaron y el gráfico de la elegida. Los pendrives aparecen y desaparecen sin recargar. Scripts `verify-storage-network.mjs` y `verify-removable.mjs` (tarea 3.6).
 - Vistas CPU y Memoria: uso total con gráfico de 60 s o 5 min (las muestras de la fuente de respaldo se marcan), uso por procesador lógico con P/E, velocidad nominal y efectiva estimada, base por tipo de núcleo; memoria en uso, disponible, comprometida y archivo de paginación, con la diferencia con el Administrador de tareas explicada. Script `verify-cpu-memory.mjs`, que las compara con PDH y WMI, y opción `-View` de `measure-consumption.ps1` (tarea 3.6).

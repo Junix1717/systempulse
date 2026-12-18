@@ -20,6 +20,13 @@
 //!
 //! **Solo importa el último snapshot.** Si el hilo de reparto se retrasa, el
 //! broadcast salta a los más recientes (`Lagged`) y se sigue sin error.
+//!
+//! **Pausa (tarea 3.8).** Con la ventana minimizada nadie ve los datos:
+//! [`StreamHub::set_paused`] deja de enviar sin cerrar los streams (conservan su
+//! id) y suelta las suscripciones a procesos, que se piden de nuevo al reanudar.
+//! El sampler sigue muestreando (la Fase 4 guardará datos sin la UI).
+//! [`StreamHub::sent`] cuenta los mensajes enviados: si no cambia durante la
+//! pausa, no hubo tráfico.
 
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -79,21 +86,33 @@ impl fmt::Display for StreamId {
 struct Stream {
     id: StreamId,
     sink: Box<dyn SnapshotSink>,
-    /// `Some` si el stream pidió procesos. Soltarla deja de recolectarlos.
+    /// El stream pidió procesos (aunque en pausa no los reciba).
+    wants_processes: bool,
+    /// `Some` mientras se le recolectan procesos. Soltarla deja de hacerlo.
     processes: Option<TopicSubscription>,
+}
+
+/// Lo que comparten los métodos del hub y el hilo de reparto, bajo un mismo
+/// `Mutex`: así abrir un stream y pausar no pueden cruzarse.
+#[derive(Default)]
+struct State {
+    streams: Vec<Stream>,
+    paused: bool,
+    /// Mensajes enviados desde que arrancó el hub.
+    sent: u64,
 }
 
 #[derive(Default)]
 struct Inner {
-    streams: Mutex<Vec<Stream>>,
+    state: Mutex<State>,
     next_id: AtomicU64,
 }
 
 impl Inner {
-    fn streams(&self) -> MutexGuard<'_, Vec<Stream>> {
-        // Un pánico dentro de un sink no deja la lista a medias: cada operación
-        // es un `push`, un `retain` o un `clear`.
-        self.streams.lock().unwrap_or_else(PoisonError::into_inner)
+    fn state(&self) -> MutexGuard<'_, State> {
+        // Un pánico dentro de un sink no deja el estado a medias: cada operación
+        // es un `push`, un `retain`, un `clear` o una asignación.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -140,25 +159,28 @@ impl StreamHub {
 
     /// Abre un stream que recibe cada snapshot nuevo a partir del siguiente
     /// ciclo. Con `processes`, pide al sampler la lista de procesos mientras
-    /// el stream siga abierto.
+    /// el stream siga abierto (y el hub no esté en pausa).
     pub fn open<S: SnapshotSink>(&self, sampler: &Sampler, processes: bool, sink: S) -> StreamId {
         let id = StreamId(self.inner.next_id.fetch_add(1, Ordering::Relaxed) + 1);
-        let processes = processes.then(|| sampler.subscribe_topic(Topic::Processes));
-        info!(%id, processes = processes.is_some(), "stream abierto");
-        self.inner.streams().push(Stream {
+        let mut state = self.inner.state();
+        let subscription =
+            (processes && !state.paused).then(|| sampler.subscribe_topic(Topic::Processes));
+        info!(%id, processes, paused = state.paused, "stream abierto");
+        state.streams.push(Stream {
             id,
             sink: Box::new(sink),
-            processes,
+            wants_processes: processes,
+            processes: subscription,
         });
         id
     }
 
     /// Cierra un stream. Devuelve `false` si no existía (ya cerrado).
     pub fn close(&self, id: StreamId) -> bool {
-        let mut streams = self.inner.streams();
-        let before = streams.len();
-        streams.retain(|stream| stream.id != id);
-        let closed = streams.len() < before;
+        let mut state = self.inner.state();
+        let before = state.streams.len();
+        state.streams.retain(|stream| stream.id != id);
+        let closed = state.streams.len() < before;
         if closed {
             info!(%id, "stream cerrado");
         }
@@ -168,19 +190,55 @@ impl StreamHub {
     /// Cierra todos los streams (al recargar la página o al salir). Devuelve
     /// cuántos había.
     pub fn close_all(&self) -> usize {
-        let mut streams = self.inner.streams();
-        let count = streams.len();
-        streams.clear();
+        let mut state = self.inner.state();
+        let count = state.streams.len();
+        state.streams.clear();
         if count > 0 {
             info!(count, "streams cerrados");
         }
         count
     }
 
+    /// Pausa o reanuda el envío a todos los streams. Devuelve `false` si ya
+    /// estaba así (los eventos de ventana se repiten).
+    ///
+    /// Al pausar se sueltan las suscripciones a procesos; al reanudar se piden
+    /// de nuevo, así que el primer snapshot después llega sin procesos (el
+    /// sampler necesita un ciclo para calcular su % de CPU).
+    pub fn set_paused(&self, sampler: &Sampler, paused: bool) -> bool {
+        let mut state = self.inner.state();
+        if state.paused == paused {
+            return false;
+        }
+        state.paused = paused;
+        for stream in state.streams.iter_mut().filter(|s| s.wants_processes) {
+            stream.processes = (!paused).then(|| sampler.subscribe_topic(Topic::Processes));
+        }
+        let (sent, streams) = (state.sent, state.streams.len());
+        if paused {
+            info!(sent, streams, "envío a la ventana en pausa");
+        } else {
+            info!(sent, streams, "envío a la ventana reanudado");
+        }
+        true
+    }
+
+    /// `true` mientras el envío está en pausa.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.inner.state().paused
+    }
+
+    /// Mensajes enviados a los streams desde que arrancó el hub.
+    #[must_use]
+    pub fn sent(&self) -> u64 {
+        self.inner.state().sent
+    }
+
     /// Streams abiertos ahora mismo.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.inner.streams().len()
+        self.inner.state().streams.len()
     }
 
     #[must_use]
@@ -214,9 +272,13 @@ fn run(mut rx: broadcast::Receiver<Arc<Snapshot>>, inner: &Inner) {
 }
 
 /// Envía `snapshot` a cada stream abierto y cierra los que ya no tienen
-/// receptor.
+/// receptor. En pausa no envía nada.
 fn deliver(inner: &Inner, snapshot: &Snapshot) {
-    let mut streams = inner.streams();
+    let mut state = inner.state();
+    if state.paused {
+        return;
+    }
+    let State { streams, sent, .. } = &mut *state;
     // La copia sin procesos se hace una sola vez por ciclo, y solo si hace falta.
     let mut stripped: Option<Snapshot> = None;
     streams.retain(|stream| {
@@ -226,7 +288,10 @@ fn deliver(inner: &Inner, snapshot: &Snapshot) {
             stripped.get_or_insert_with(|| without_processes(snapshot))
         };
         match stream.sink.send(to_send) {
-            Ok(()) => true,
+            Ok(()) => {
+                *sent += 1;
+                true
+            }
             Err(SinkClosed) => {
                 info!(id = %stream.id, "stream cerrado: el receptor ya no existe");
                 false
@@ -396,6 +461,56 @@ mod tests {
         assert!(hub.is_empty());
         assert_eq!(sampler.subscribers(Topic::Processes), 0);
         assert_eq!(hub.close_all(), 0);
+    }
+
+    #[test]
+    fn pausing_stops_delivery_without_closing_streams() {
+        let sampler = sampler();
+        let hub = StreamHub::spawn(&sampler).unwrap();
+        let sink = VecSink::default();
+        hub.open(&sampler, false, sink.clone());
+        wait_for("recibe", || sink.count() >= 2);
+
+        assert!(hub.set_paused(&sampler, true));
+        assert!(
+            !hub.set_paused(&sampler, true),
+            "pausar dos veces no hace nada"
+        );
+        assert!(hub.is_paused());
+        // Un snapshot pudo estar en vuelo al pausar: se mide desde aquí.
+        let (count, sent) = (sink.count(), hub.sent());
+        thread::sleep(Duration::from_millis(80));
+        assert_eq!(sink.count(), count, "recibió en pausa");
+        assert_eq!(hub.sent(), sent, "el contador creció en pausa");
+        assert_eq!(hub.len(), 1, "la pausa no cierra streams");
+
+        assert!(hub.set_paused(&sampler, false));
+        wait_for("vuelve a recibir", || sink.count() >= count + 2);
+        // Leído en este orden, el contador nunca supera lo recibido.
+        let sent_now = hub.sent();
+        assert!(sent_now >= sent + 2);
+        assert!(sent_now <= sink.count() as u64);
+    }
+
+    #[test]
+    fn pausing_releases_process_topics_until_resumed() {
+        let sampler = sampler();
+        let hub = StreamHub::spawn(&sampler).unwrap();
+        let sink = VecSink::default();
+        hub.open(&sampler, true, sink.clone());
+        hub.open(&sampler, false, VecSink::default());
+        assert_eq!(sampler.subscribers(Topic::Processes), 1);
+
+        hub.set_paused(&sampler, true);
+        assert_eq!(sampler.subscribers(Topic::Processes), 0);
+        // Un stream con procesos abierto en pausa espera a reanudar para pedirlos.
+        hub.open(&sampler, true, VecSink::default());
+        assert_eq!(sampler.subscribers(Topic::Processes), 0);
+
+        hub.set_paused(&sampler, false);
+        assert_eq!(sampler.subscribers(Topic::Processes), 2);
+        let before = sink.with_processes();
+        wait_for("vuelven los procesos", || sink.with_processes() > before);
     }
 
     #[test]
