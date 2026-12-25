@@ -4,6 +4,8 @@ _Última actualización: 2026-12-13 (tarea 1.9, versión inicial)._
 
 > **Estado: diseño provisional, nada implementado todavía.** Este documento recoge el borrador de [PHASE0.md](PHASE0.md) §9. El esquema definitivo, con los tipos exactos, los índices y las migraciones, se escribe en la **tarea 4.1**. Hasta entonces, cualquier cambio de diseño se anota aquí.
 
+> **Plan aprobado el 2026-12-24:** [PHASE4.md](PHASE4.md) §4 y el [ADR 0008](adr/0008-persistencia-fase-4.md) cambian este borrador (sin `process_samples`, `settings` ni `cpu_per_core`; media y máximo en el nivel crudo; migrador propio; sin `mpsc`). Si se contradicen, valen ellos.
+
 ## Principios
 
 - **Local:** un único archivo SQLite en `%LOCALAPPDATA%\SystemPulse\systempulse.db` (ruta: `systempulse_core::paths::data_dir()`). Nada sale del equipo.

@@ -1,6 +1,6 @@
 # CLAUDE.md — SystemPulse
 
-Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs/BRIEF.md](docs/BRIEF.md) (requisitos y metodología) y [docs/PHASE0.md](docs/PHASE0.md) (análisis técnico de la Fase 0); para la Fase 3, además, [docs/PHASE3.md](docs/PHASE3.md) (plan aprobado). Si este archivo y esos documentos se contradicen, avisar al usuario antes de actuar.
+Instrucciones permanentes para el agente de desarrollo. Fuentes de verdad: [docs/BRIEF.md](docs/BRIEF.md) (requisitos y metodología) y [docs/PHASE0.md](docs/PHASE0.md) (análisis técnico de la Fase 0); además, los planes aprobados de la Fase 3 ([docs/PHASE3.md](docs/PHASE3.md)) y de la Fase 4 ([docs/PHASE4.md](docs/PHASE4.md)). Si este archivo y esos documentos se contradicen, avisar al usuario antes de actuar.
 
 ## Proyecto
 
@@ -10,9 +10,9 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 ## Estado actual y cómo retomar
 
-_Actualizado: 2026-12-18._
+_Actualizado: 2026-12-24._
 
-**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; cierre con pruebas manuales en el PR #17, `889467e`). **Fase 3 terminada** (12 de 12 tareas, PRs #18–#31); no empezar la Fase 4 sin aprobación del usuario. Plan aprobado por el usuario el 2026-12-14 en [docs/PHASE3.md](docs/PHASE3.md) (tareas, arquitectura del frontend, diseño, tiempo real, criterios de aceptación, pruebas y riesgos), con las decisiones D7, D8, D9 y D13 en [ADR 0007](docs/adr/0007-interfaz-fase-3.md). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; cierre con pruebas manuales en el PR #17, `889467e`). **Fase 3 terminada** (12 de 12 tareas, PRs #18–#31; estabilidad y pruebas intermitentes en el PR #32, `cf43fee`). **Fase 4: plan aprobado por el usuario el 2026-12-24** en [docs/PHASE4.md](docs/PHASE4.md), con D14–D17 en [ADR 0008](docs/adr/0008-persistencia-fase-4.md); 0 de 8 tareas, la siguiente es la 4.1. Plan de la Fase 3 aprobado por el usuario el 2026-12-14 en [docs/PHASE3.md](docs/PHASE3.md) (tareas, arquitectura del frontend, diseño, tiempo real, criterios de aceptación, pruebas y riesgos), con las decisiones D7, D8, D9 y D13 en [ADR 0007](docs/adr/0007-interfaz-fase-3.md). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Fase 3 — Tarea (en orden de ejecución) | Estado | Dónde |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ _Actualizado: 2026-12-18._
 
 
 1. Si hay un PR abierto (`gh pr list`): si el CI está en verde y el usuario lo aprueba, fusionarlo (squash + borrar la rama), cambiar a `main` y hacer `git pull --ff-only`. Después poner en ROADMAP y en la tabla de arriba el número del PR y el commit de la fusión (en el primer commit de la tarea siguiente: no hay push directo a `main`).
-2. Seguir con la primera tarea ⏳ de la tabla, con los criterios de aceptación de `docs/PHASE3.md` §11. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
+2. Seguir con la primera tarea ⏳ de la Fase 4 en `docs/ROADMAP.md`, con los criterios de aceptación de `docs/PHASE4.md` §8. En la 4.2 hay una **puerta de memoria**: si el backend supera 40 MB, parar y consultar. Cada dependencia nueva se justifica antes de añadirla; cada recolector confirma su definición de métrica en `docs/REQUIREMENTS.md` y se contrasta con el Administrador de tareas. **Validación automática primero** (pedido del usuario, 2026-12-13): comparar con las mismas fuentes del sistema (PDH, WMI, Win32) mediante scripts como `scripts/memory-compare.ps1` y pruebas de integración; pedir capturas manuales solo si es indispensable, y agrupadas en una sola petición.
 3. En la Fase 3, cualquier cambio de IPC, CSP o ciclo de vida se verifica en la ventana real por CDP (ver Pruebas y calidad). El consumo se **exige** en la 3.5 antes de construir el resto de vistas.
 
 **Flujo de trabajo y aprobaciones (acordado con el usuario):**
@@ -153,12 +153,12 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - **Puente UI (implementado en la 3.11, `engine::stream`):** un solo hilo de SO (`systempulse-streams`) lee el broadcast con `blocking_recv` y reparte cada snapshot entre los streams abiertos (`StreamHub`); cada uno escribe en un `SnapshotSink` (en `src-tauri`, `ChannelSink` sobre `Channel<Snapshot>`). Se eligió un hilo en vez de una tarea tokio por suscripción para no añadir features de tokio (`rt`, `macros`) y hacer la copia sin procesos una sola vez por ciclo. Los streams que no pidieron procesos reciben esa copia; los que sí guardan una `TopicSubscription`. `Lagged` se ignora (solo importa el último snapshot). Sin throttling propio todavía: cada stream recibe todos los snapshots del sampler. **El emisor del broadcast no vive en `Shared`** (lo guardan el `Sampler` y su hilo): si no, una `TopicSubscription` viva lo mantendría y los receptores no verían nunca el cierre. Orden de apagado: `close_all` → `Sampler::shutdown` → `StreamHub::join`.
 - **Ciclo de vida de los streams:** `tauri::ipc::Channel::send` sigue devolviendo `Ok` después de recargar la página, aunque nadie escuche (comprobado en la tarea 1.7). Por tanto, un error de envío **no** sirve para saber que el frontend se fue: cada stream necesita una cancelación explícita (generación, `CancellationToken` o `unsubscribe`). Desde la 3.11, `unsubscribe(id)` cierra un stream y `Builder::on_page_load` (`PageLoadEvent::Started`) cierra **todos** al recargar o navegar; el contador de generación del heartbeat de la 1.7 ya no existe.
 - **Pausa con la ventana minimizada (3.8):** WebView2 **no** avisa a la página al minimizar ni al ocultar la ventana (`visibilitychange` no llega; comprobado en la 3.8), así que la pausa la decide el backend: `on_window_event` → `WindowEvent::Resized` + `is_minimized()` → `StreamHub::set_paused`. En pausa no se envía nada, los streams siguen abiertos con su id y se sueltan las suscripciones a procesos (se piden otra vez al reanudar; el primer snapshot después llega sin procesos). El sampler sigue muestreando. `StreamHub::sent` cuenta los mensajes enviados y el log lo escribe al pausar y al reanudar: si coincide, no hubo tráfico. Al volver, `TelemetryStore` ve el salto de tiempo (más de `GAP_FACTOR` × la separación anterior y al menos `MIN_GAP_MS`) y rellena con `get_recent`. Ocultar la ventana con `ShowWindow(SW_HIDE)` no produce ningún evento: el modo bandeja (v0.3) deberá llamar a `set_paused` él mismo.
-- **Escritor SQLite:** hilo dedicado, `mpsc` acotado, inserción por lotes cada 15–30 s en una transacción. La persistencia no puede perder datos en silencio.
+- **Escritor SQLite (ADR 0008, por implementar):** hilo dedicado que lee el `broadcast` del sampler (sin `mpsc`; si recibe `Lagged`, recupera del *ring buffer*), inserción por lotes cada 30 s en una transacción; el cierre del `broadcast` es la señal para vaciar el último lote. La persistencia no puede perder datos en silencio.
 - **Lectores de historial:** `spawn_blocking` con conexión propia de solo lectura (WAL).
 - Usar `tauri::async_runtime`; no crear otro runtime de tokio.
 - Temporización por deadline (`t0 + N·intervalo`), nunca `sleep(intervalo)`.
 - Intervalo mínimo de muestreo: 500 ms.
-- Configuración en caliente con `tokio::sync::watch`; apagado ordenado con `CancellationToken` (el escritor vacía el último lote).
+- Configuración en caliente con `tokio::sync::watch`. El apagado ordenado se propaga cerrando canales, sin `CancellationToken`.
 - **Intervalo en caliente (implementado en la 3.12):** `Sampler::set_interval` envía el valor por un `watch` (`send_if_modified`: repetirlo no hace nada); el hilo lo mira al **principio de cada ciclo**, así que el plazo ya programado se respeta y los siguientes se cuentan desde él (`t0 += intervalo·n`, `n = 0`). Pasar de 5 s a 0,5 s tarda hasta 5 s en notarse: el hilo no se despierta. Cero hace `panic` (lo impide `config`). `update_settings` valida, guarda y después aplica, bajo el `Mutex` de `SettingsState` (las actualizaciones no se cruzan); si guardar falla no cambia nada.
 - **Ajustes (3.12, `systempulse_core::config`):** `Settings { sampleIntervalMs, theme, byteUnits, networkUnits }` en `settings.json` (`camelCase`, `#[serde(default)]`: los campos que faltan toman su valor por defecto y los desconocidos se ignoran). Leer nunca falla: archivo ausente → valores por defecto; corrupto (o con un valor de enum desconocido) → valores por defecto + `warn!`, sin tocar el archivo; intervalo fuera de 500–5000 ms → se ajusta + `warn!`. Guardar valida (`ConfigError::InvalidInterval`) y escribe de forma atómica: `settings.json.tmp` + `sync_all` + `rename` (en Windows sustituye el destino). El tema y las unidades ya están en el modelo para que la 3.9 sea solo interfaz.
 
@@ -168,9 +168,9 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - `journal_mode=WAL`, `synchronous=NORMAL`, `temp_store=MEMORY`, `foreign_keys=ON`; `WITHOUT ROWID` con PK compuesta.
 - Downsampling por niveles: crudo (48 h) → 1 min (30 d) → 1 h (365 d). Retención por rangos de `ts`; `VACUUM` incremental semanal. Todo dentro del hilo escritor.
 - Timestamps `INTEGER` en ms Unix UTC; la zona horaria solo en la UI.
-- Procesos: solo top 10 CPU + top 10 RAM cada 60 s, retenidos 7 días.
-- Migraciones versionadas con `rusqlite_migration` (`user_version`), aplicadas al arrancar.
-- `get_history` elige nivel por rango (≤ 2 h crudo, ≤ 7 d minuto, resto hora) y limita a ~2.000 puntos por serie.
+- Nivel crudo: media **y máximo** de cada ventana de 5 s. Sin historial de procesos ni de cada núcleo en el MVP (D14, ADR 0008).
+- Migraciones con un migrador propio sobre `user_version`, una transacción por versión, aplicadas al arrancar (D15: `rusqlite_migration` 2.9 exige `rusqlite` 0.43).
+- `get_history` elige nivel por rango (1 h crudo, 24 h y 7 d minuto, 30 d hora), agrupa en Rust y limita a 2.000 puntos por serie.
 - Esquema borrador en PHASE0 §9; el definitivo vive en `docs/DATABASE.md`.
 
 ### Frontend
@@ -294,7 +294,7 @@ Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: 
 
 `docs/ARCHITECTURE.md` y `docs/TESTING.md` se actualizan cuando cambia lo implementado o se añaden pruebas.
 
-`docs/ROADMAP.md` es el seguimiento de tareas: al completar una, marcarla ✅ con su commit o PR en el mismo cambio, y actualizar el «Estado actual» de este archivo. Los criterios de aceptación no se duplican ahí: viven en PHASE0 §12 y, para la Fase 3, en `docs/PHASE3.md` §11.
+`docs/ROADMAP.md` es el seguimiento de tareas: al completar una, marcarla ✅ con su commit o PR en el mismo cambio, y actualizar el «Estado actual» de este archivo. Los criterios de aceptación no se duplican ahí: viven en PHASE0 §12, para la Fase 3 en `docs/PHASE3.md` §11 y para la Fase 4 en `docs/PHASE4.md` §8.
 
 ## Decisiones pendientes
 
@@ -307,6 +307,7 @@ Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: 
   - D5 — objetivos de consumo (aprobada el 2026-12-13, ADR 0005): se exigen en la 3.5 y la 4.8; la 1.10 solo registra la línea base.
   - D6 — frecuencias y retención (aprobada el 2026-12-13, [ADR 0006](docs/adr/0006-frecuencias-y-retencion.md)): muestreo y UI a 1 s (0,5–5 s); procesos a 1 s solo con suscriptores; *ring buffer* de 300 snapshots sin procesos; almacenamiento crudo cada 5 s (1–60 s) con la **media** de la ventana; retención 48 h / 30 d / 365 d; procesos top 10 + 10 cada 60 s, 7 días. Coste medido de un ciclo: ~8 ms, ~0,07 % de CPU.
   - D7, D8, D9 y D13 — decisiones de interfaz y respaldo de CPU con `GetSystemTimes` (aprobadas el 2026-12-14 con el plan de la Fase 3, [ADR 0007](docs/adr/0007-interfaz-fase-3.md)).
+  - D14–D17 — persistencia: sin historial de procesos en el MVP, migrador propio, media y máximo en el nivel crudo, y el escritor lee el `broadcast` (aprobadas el 2026-12-24 con el plan de la Fase 4, [ADR 0008](docs/adr/0008-persistencia-fase-4.md)). Modifican en parte D6.
 - **Pueden esperar a su fase:** D11 (v0.3) y D12 (Fase 7). Ver PHASE0 §13 y la tabla final de [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Actualizar este archivo cuando se resuelva cada decisión.

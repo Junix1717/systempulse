@@ -11,8 +11,8 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | 0 — Investigación y planificación | — | ✅ Entregada; D1–D4 y D10 resueltas |
 | 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas |
 | 2 — Motor de recopilación | MVP | ✅ 10 de 10 tareas; cerrada el 2026-12-14 tras las pruebas manuales ([PR #17](https://github.com/Junix1717/systempulse/pull/17), `889467e`) |
-| 3 — Interfaz y tiempo real | MVP | 🔄 plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md); [PR #18](https://github.com/Junix1717/systempulse/pull/18), `3d8f824`). ✅ 12 de 12 tareas (PRs #19–#31) |
-| 4 — Persistencia e historial | MVP (v0.1.0) | ⏳ |
+| 3 — Interfaz y tiempo real | MVP | ✅ 12 de 12 tareas (PRs #19–#31). Plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md); [PR #18](https://github.com/Junix1717/systempulse/pull/18), `3d8f824`). Línea base de estabilidad y pruebas intermitentes: [PR #32](https://github.com/Junix1717/systempulse/pull/32), `cf43fee` |
+| 4 — Persistencia e historial | MVP (v0.1.0) | 🔄 Plan aprobado el 2026-12-24 ([PHASE4.md](PHASE4.md), [ADR 0008](adr/0008-persistencia-fase-4.md)). 0 de 8 tareas |
 | 5a — Alertas y exportación | v0.2 | ⏳ |
 | 5b — GPU | v0.3 | ⏳ |
 | 5c — Anomalías y diagnósticos | v0.4 | ⏳ |
@@ -86,6 +86,8 @@ Plan, arquitectura del frontend y **criterios de aceptación** de esta fase: [PH
 
 ## Fase 4 — Persistencia e historial
 
+Plan, arquitectura y **criterios de aceptación** de esta fase: [PHASE4.md](PHASE4.md). Los de PHASE0 §12 quedan sustituidos.
+
 | ID | Tarea | Estado |
 | --- | --- | --- |
 | 4.1 | Esquema + migraciones + `docs/DATABASE.md` | ⏳ |
@@ -106,6 +108,8 @@ Detalladas a nivel de entregable en [PHASE0.md §12](PHASE0.md). Se desglosarán
 Resueltas en la Fase 2: D6 (frecuencias y retención, [ADR 0006](adr/0006-frecuencias-y-retencion.md), 2026-12-13).
 
 Resueltas al aprobar el plan de la Fase 3: D7 (envoltorio propio de ECharts), D8 (barra de título nativa en el MVP), D9 (interfaz en español) y D13 (unidades como el Administrador de tareas), en [ADR 0007](adr/0007-interfaz-fase-3.md) (2026-12-14).
+
+Resueltas al aprobar el plan de la Fase 4: D14 (sin historial de procesos en el MVP), D15 (migrador propio), D16 (media y máximo en el nivel crudo) y D17 (el escritor lee el `broadcast`), en [ADR 0008](adr/0008-persistencia-fase-4.md) (2026-12-24).
 
 | Decisión | Se necesita en |
 | --- | --- |

@@ -1,6 +1,6 @@
 # ADR 0006 — Frecuencias de muestreo y retención por defecto
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada; modificada en parte por el [ADR 0008](0008-persistencia-fase-4.md) (2026-12-24): sin historial de procesos en el MVP, y el nivel crudo guarda media **y máximo**
 - **Fecha:** 2026-12-13
 - **Decisión de Fase 0:** D6 ([PHASE0.md §13](../PHASE0.md)); riesgos R7 y R8
 
