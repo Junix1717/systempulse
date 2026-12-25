@@ -1,8 +1,8 @@
 # Almacenamiento de SystemPulse
 
-_Última actualización: 2026-12-24 (tarea 4.1)._
+_Última actualización: 2026-12-24 (tarea 4.2)._
 
-> **Estado:** el esquema y las migraciones están implementados (`systempulse_core::store`, tarea 4.1). **La app todavía no abre la base ni guarda datos:** el escritor llega en la 4.2. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
+> **Estado:** la app guarda el nivel crudo (tareas 4.1 y 4.2, `systempulse_core::store`). **Todavía no hay agregados, retención ni consulta:** llegan en las tareas 4.3 a 4.5, y hasta entonces la base crece sin límite. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
 
 ## Principios
 
@@ -70,11 +70,24 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 
 `rusqlite` 0.44 con `bundled` (SQLite dentro del ejecutable) y `cache` (sentencias preparadas reutilizables).
 
-## Escritura (tarea 4.2) y agregados (4.3 y 4.4)
+## Escritura (tarea 4.2)
 
-- Un hilo dedicado lee el `broadcast` del sampler, agrupa en ventanas y escribe un lote cada 30 s en una transacción (D17).
-- El mismo hilo calcula los agregados, aplica la retención cada hora y hace el vacuum incremental por partes.
-- Cada caso de posible pérdida de datos, en [PHASE4.md §5](PHASE4.md).
+- El hilo `systempulse-store` lee el `broadcast` del sampler, agrupa en ventanas (`store/window.rs`) y escribe un lote cada 30 s en una transacción (D17, `store/writer.rs`).
+- **Al cerrar:** el sampler se detiene, el canal se cierra y el hilo guarda la ventana abierta y el último lote. SQLite vuelca entonces el WAL en la base.
+- **Si no se puede escribir** (disco lleno, base bloqueada), el lote se deshace entero y sus ventanas esperan en memoria hasta el siguiente intento, con un máximo de 1 h. Después se descartan las más antiguas y se cuentan.
+- **Si el hilo se retrasa** más de lo que cabe en el canal (16 snapshots), recupera del *ring buffer* sin duplicar.
+- **Una sola instancia escribe:** toma el bloqueo de Windows sobre `systempulse.lock`, un archivo vacío que se queda en la carpeta. La otra reintenta en cada lote y toma el relevo si la primera se cierra.
+- **Base dañada:** se renombra a `systempulse.db.corrupt-<fecha UTC>` (con su `-wal` y `-shm`) y se crea otra. Una vez por sesión como máximo. Nunca se borra.
+- **Hora repetida:** si ya hay una fila para esa ventana (el reloj retrocedió, o la app se reabrió en los mismos 5 s), se conserva la anterior y se cuenta el conflicto. Los ajustes del reloj de menos de una ventana no la parten.
+- `Store::status()` da el estado (`StoreState`) y los contadores. La interfaz los mostrará en la 4.6; hasta entonces solo están en el log.
+
+**Limitación con muestreo de 5 s:** cada ventana recibe una sola muestra. Si cae justo en el límite entre dos, unos milisegundos de variación pueden dejar una ventana con dos muestras y la siguiente vacía. La consulta (4.5) debe tenerlo en cuenta para no dibujar un hueco falso.
+
+**Para pruebas con la app real:** la variable `SYSTEMPULSE_DATA_DIR` sustituye la carpeta de datos completa (base, ajustes y logs).
+
+## Agregados y retención (tareas 4.3 y 4.4)
+
+- El mismo hilo calculará los agregados, aplicará la retención cada hora y hará el vacuum incremental por partes.
 
 ## Lectura (tarea 4.5)
 

@@ -1,0 +1,830 @@
+//! El hilo que guarda las métricas (tarea 4.2, D17).
+//!
+//! [`run`] recibe los snapshots del sampler y se los pasa a [`Writer`], que los
+//! agrupa en ventanas y las escribe por lotes. Si algo falla, las ventanas
+//! esperan en memoria y se reintenta en el siguiente lote: lo que se pierde se
+//! cuenta en [`StoreStatus`] y queda en el log (`docs/PHASE4.md` §5).
+
+use std::collections::VecDeque;
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
+use tokio::sync::broadcast::{self, error::RecvError};
+use tracing::{debug, error, info, warn};
+
+use super::window::{DiskStats, NetStats, Window, WindowBuilder};
+use super::{StoreConfig, StoreState, StoreStatus, open};
+use crate::error::StoreError;
+use crate::model::Snapshot;
+
+/// Espera máxima por una base bloqueada al escribir. Es corta porque hay
+/// reintento en el siguiente lote, y porque al cerrar la app no se puede esperar.
+const WRITE_BUSY_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// Estado compartido con [`Store`](super::Store), que lo lee.
+#[derive(Debug, Default)]
+pub(super) struct SharedStatus(Mutex<StoreStatus>);
+
+impl SharedStatus {
+    pub fn lock(&self) -> MutexGuard<'_, StoreStatus> {
+        // Cada cambio es una asignación o una suma: un pánico no lo deja a medias.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Bucle del hilo. Termina cuando el sampler se detiene (`Closed`), después de
+/// guardar lo pendiente, o antes si la base no se puede usar.
+///
+/// `recent` devuelve el *ring buffer* del sampler, para recuperar lo perdido si
+/// este hilo se retrasa más de lo que cabe en el canal.
+pub(super) fn run(
+    mut snapshots: broadcast::Receiver<Arc<Snapshot>>,
+    recent: impl Fn() -> Vec<Arc<Snapshot>>,
+    mut writer: Writer,
+) {
+    // Abre ya la base, para que un problema se vea al arrancar.
+    if !writer.save(Instant::now()) {
+        return;
+    }
+    let mut last: Option<u64> = None;
+    // Tras recuperar del ring, el canal aún contiene muestras ya procesadas:
+    // se ignoran hasta la última que se recuperó, incluida.
+    let mut skip_until: Option<u64> = None;
+    loop {
+        match snapshots.blocking_recv() {
+            Ok(snapshot) => {
+                if let Some(end) = skip_until {
+                    if snapshot.ts_ms == end {
+                        skip_until = None;
+                    }
+                    continue;
+                }
+                last = Some(snapshot.ts_ms);
+                if !writer.push(&snapshot, Instant::now()) {
+                    return;
+                }
+            }
+            Err(RecvError::Lagged(missed)) => {
+                let ring = recent();
+                let seen = ring.iter().rposition(|s| Some(s.ts_ms) == last);
+                let unseen = &ring[seen.map_or(0, |index| index + 1)..];
+                let lost = if seen.is_some() {
+                    0
+                } else {
+                    // De las que faltan por procesar, unas siguen en el canal y
+                    // el resto son las perdidas que se han podido recuperar.
+                    let recovered = unseen.len().saturating_sub(snapshots.len());
+                    missed.saturating_sub(recovered as u64)
+                };
+                if lost > 0 {
+                    writer.status.lock().lost_samples += lost;
+                    warn!(missed, lost, "el historial se retrasó y perdió muestras");
+                } else {
+                    debug!(missed, "el historial se retrasó: recuperado sin pérdidas");
+                }
+                for snapshot in unseen {
+                    if !writer.push(snapshot, Instant::now()) {
+                        return;
+                    }
+                }
+                if let Some(newest) = unseen.last() {
+                    last = Some(newest.ts_ms);
+                    skip_until = last;
+                }
+            }
+            Err(RecvError::Closed) => break,
+        }
+    }
+    writer.finish();
+}
+
+/// Agrupa, guarda por lotes y se recupera de los fallos.
+#[derive(Debug)]
+pub(super) struct Writer {
+    config: StoreConfig,
+    status: Arc<SharedStatus>,
+    windows: WindowBuilder,
+    /// Ventanas completas que aún no están en la base.
+    pending: VecDeque<Window>,
+    last_attempt: Option<Instant>,
+    /// Ya se apartó una base dañada en esta sesión. Solo se hace una vez, para
+    /// no llenar la carpeta de copias si el problema es del disco.
+    replaced: bool,
+    // Los campos se sueltan en este orden: primero la conexión, después el bloqueo.
+    connection: Option<Connection>,
+    lock: Option<File>,
+}
+
+impl Writer {
+    pub fn new(config: StoreConfig, status: Arc<SharedStatus>) -> Self {
+        let width_ms = u64::try_from(config.window.as_millis()).unwrap_or(u64::MAX);
+        Self {
+            config,
+            status,
+            windows: WindowBuilder::new(width_ms),
+            pending: VecDeque::new(),
+            last_attempt: None,
+            replaced: false,
+            connection: None,
+            lock: None,
+        }
+    }
+
+    /// Añade una muestra y guarda si toca. Devuelve `false` si no tiene sentido
+    /// seguir (ver [`Self::save`]).
+    fn push(&mut self, snapshot: &Snapshot, now: Instant) -> bool {
+        if let Some(window) = self.windows.push(snapshot) {
+            self.pending.push_back(window);
+            self.drop_oldest();
+        }
+        let due = self
+            .last_attempt
+            .is_none_or(|last| now.saturating_duration_since(last) >= self.config.batch);
+        if due { self.save(now) } else { true }
+    }
+
+    /// Guarda la ventana abierta y las pendientes. Es lo último que hace el hilo.
+    fn finish(&mut self) {
+        let start = Instant::now();
+        self.pending.extend(self.windows.finish());
+        self.save(start);
+        let lost = self.pending.len() as u64;
+        if lost > 0 {
+            self.status.lock().lost_windows += lost;
+            error!(
+                lost,
+                "al cerrar quedaron ventanas del historial sin guardar"
+            );
+        }
+        self.pending.clear();
+        // Al cerrar la última conexión, SQLite vuelca el WAL en la base.
+        self.connection = None;
+        let status = self.status.lock();
+        info!(
+            windows = status.saved_windows,
+            conflicts = status.conflicts,
+            lost_windows = status.lost_windows,
+            lost_samples = status.lost_samples,
+            elapsed_ms = start.elapsed().as_millis(),
+            "historial cerrado"
+        );
+    }
+
+    /// Escribe las ventanas pendientes. Si falla, siguen pendientes para el
+    /// próximo intento.
+    ///
+    /// Devuelve `false` solo ante un problema que no se arregla esperando: la
+    /// base es de una versión más nueva de la app.
+    fn save(&mut self, now: Instant) -> bool {
+        self.last_attempt = Some(now);
+        let state = match self.try_save() {
+            Ok(()) => StoreState::Recording,
+            Err(StoreError::InUse) => {
+                // La otra instancia ya guarda estas mismas horas.
+                self.pending.clear();
+                StoreState::OtherInstance
+            }
+            Err(err @ StoreError::UnsupportedVersion { .. }) => {
+                self.pending.clear();
+                StoreState::Disabled {
+                    reason: err.to_string(),
+                }
+            }
+            Err(err) => StoreState::Failing {
+                reason: err.to_string(),
+            },
+        };
+        let go_on = !matches!(state, StoreState::Disabled { .. });
+        self.set_state(state);
+        go_on
+    }
+
+    fn try_save(&mut self) -> Result<(), StoreError> {
+        match self.write_pending() {
+            Err(err) if is_corrupt(&err) && !self.replaced => {
+                warn!(%err, "la base del historial está dañada");
+                self.connection = None; // Windows no deja renombrar un archivo abierto.
+                let copy = set_aside(&self.config.path)?;
+                self.replaced = true;
+                warn!(copy = %copy.display(), "base dañada apartada; se crea una nueva");
+                self.status.lock().corrupt_copy = Some(copy);
+                self.write_pending()
+            }
+            result => result,
+        }
+    }
+
+    fn write_pending(&mut self) -> Result<(), StoreError> {
+        if self.lock.is_none() {
+            self.lock = Some(lock_file(&self.config.path)?);
+        }
+        let connection = match &mut self.connection {
+            Some(connection) => connection,
+            empty => {
+                let connection = open(&self.config.path)?;
+                connection.busy_timeout(WRITE_BUSY_TIMEOUT)?;
+                empty.insert(connection)
+            }
+        };
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let conflicts = write_batch(connection, &self.pending)?;
+        let written = self.pending.len() as u64;
+        self.pending.clear();
+        let mut status = self.status.lock();
+        status.saved_windows += written - conflicts;
+        if status.state == StoreState::OtherInstance {
+            // Relevo: la otra instancia guardó parte de estas ventanas antes de
+            // cerrarse. Es lo esperado, y las demás tapan el hueco del cambio.
+            debug!(conflicts, "relevo de la otra instancia");
+            return Ok(());
+        }
+        status.conflicts += conflicts;
+        drop(status);
+        if conflicts > 0 {
+            // El reloj retrocedió, o la app se reabrió en la misma ventana.
+            warn!(conflicts, "ventanas ya guardadas: se conserva la anterior");
+        }
+        debug!(written, "lote del historial guardado");
+        Ok(())
+    }
+
+    /// Descarta las ventanas más antiguas si llevan demasiado sin poder guardarse.
+    fn drop_oldest(&mut self) {
+        let max = self.config.max_pending();
+        if self.pending.len() <= max {
+            return;
+        }
+        let lost = self.pending.len() - max;
+        self.pending.drain(..lost);
+        let mut status = self.status.lock();
+        // Un aviso por episodio, no uno por ventana. El total sale al cerrar.
+        if status.lost_windows == 0 {
+            error!("historial sin guardar demasiado tiempo: se descarta lo más antiguo");
+        }
+        status.lost_windows += lost as u64;
+    }
+
+    /// Publica el estado y lo registra solo cuando cambia.
+    fn set_state(&self, state: StoreState) {
+        let mut status = self.status.lock();
+        if status.state == state {
+            return;
+        }
+        match &state {
+            StoreState::Starting => {}
+            StoreState::Recording => info!("guardando el historial"),
+            StoreState::OtherInstance => {
+                info!("otra instancia de SystemPulse ya guarda el historial");
+            }
+            StoreState::Failing { reason } => {
+                warn!(%reason, "no se pudo guardar el historial; se reintentará");
+            }
+            StoreState::Disabled { reason } => warn!(%reason, "historial desactivado"),
+        }
+        status.state = state;
+    }
+}
+
+/// Toma el bloqueo que permite escribir a una sola instancia de la app.
+///
+/// Es un archivo aparte que se queda vacío en la carpeta: lo que cuenta es el
+/// bloqueo de Windows, que desaparece con el proceso, también si termina mal.
+fn lock_file(database: &Path) -> Result<File, StoreError> {
+    let path = database.with_extension("lock");
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|source| StoreError::CreateDir {
+            path: dir.display().to_string(),
+            source,
+        })?;
+    }
+    let error = |source: io::Error| StoreError::File {
+        path: path.display().to_string(),
+        source,
+    };
+    let file = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(error)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(StoreError::InUse),
+        Err(TryLockError::Error(source)) => Err(error(source)),
+    }
+}
+
+/// `true` si SQLite dice que el archivo está dañado o no es una base.
+fn is_corrupt(err: &StoreError) -> bool {
+    let (StoreError::Sqlite(source) | StoreError::Migration { source, .. }) = err else {
+        return false;
+    };
+    matches!(
+        source.sqlite_error_code(),
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+    )
+}
+
+/// Renombra la base dañada (y sus archivos `-wal` y `-shm`) a
+/// `<nombre>.corrupt-<fecha>`. No borra ni sustituye nada.
+fn set_aside(database: &Path) -> Result<PathBuf, StoreError> {
+    // La biblioteca estándar no da formato a fechas; SQLite, sí.
+    let date: String = Connection::open_in_memory()?.query_row(
+        "SELECT strftime('%Y%m%d-%H%M%S', 'now')",
+        [],
+        |row| row.get(0),
+    )?;
+    let base = suffixed(database, &format!(".corrupt-{date}"));
+    let copy = (0..)
+        .map(|n| match n {
+            0 => base.clone(),
+            n => suffixed(&base, &format!("-{n}")),
+        })
+        .find(|path| !path.exists())
+        .unwrap_or(base);
+    // El WAL va primero: si la app muriera a mitad, un WAL viejo junto a una base
+    // nueva haría que SQLite mezclara las dos.
+    for extra in ["-wal", "-shm", ""] {
+        let from = suffixed(database, extra);
+        match fs::rename(&from, suffixed(&copy, extra)) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            result => result.map_err(|source| StoreError::File {
+                path: from.display().to_string(),
+                source,
+            })?,
+        }
+    }
+    Ok(copy)
+}
+
+fn suffixed(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// Guarda las ventanas en una transacción: o todas, o ninguna. Devuelve cuántas
+/// ya existían; de esas se conserva la fila anterior.
+fn write_batch(
+    connection: &mut Connection,
+    windows: &VecDeque<Window>,
+) -> Result<u64, rusqlite::Error> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut conflicts = 0;
+    for window in windows {
+        if insert_system(&transaction, window)? == 0 {
+            conflicts += 1;
+            continue;
+        }
+        for disk in &window.disks {
+            insert_disk(&transaction, window.ts, disk)?;
+        }
+        for network in &window.networks {
+            insert_network(&transaction, window.ts, network)?;
+        }
+    }
+    transaction.commit()?;
+    Ok(conflicts)
+}
+
+/// SQLite guarda enteros con signo de 64 bits.
+fn int(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+// `ON CONFLICT DO NOTHING` y no `INSERT OR IGNORE`: este último callaría también
+// los errores de `NOT NULL` y `CHECK`.
+
+fn insert_system(transaction: &Transaction<'_>, window: &Window) -> rusqlite::Result<usize> {
+    let s = &window.system;
+    transaction
+        .prepare_cached(
+            "INSERT INTO system_raw (ts, n, cpu_avg, cpu_max, freq_avg,
+                mem_used_avg, mem_used_max, mem_total, commit_avg, commit_limit,
+                disk_read_avg, disk_read_max, disk_write_avg, disk_write_max,
+                net_rx_avg, net_rx_max, net_tx_avg, net_tx_max)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                ?15, ?16, ?17, ?18)
+             ON CONFLICT DO NOTHING",
+        )?
+        .execute(rusqlite::params![
+            int(window.ts),
+            s.n,
+            s.cpu.avg(),
+            s.cpu.max(),
+            s.freq.avg(),
+            s.mem_used.avg(),
+            s.mem_used.max().map(|bytes| bytes as i64),
+            int(s.mem_total),
+            s.commit.avg(),
+            int(s.commit_limit),
+            s.disk_read.avg(),
+            s.disk_read.max(),
+            s.disk_write.avg(),
+            s.disk_write.max(),
+            s.net_rx.avg(),
+            s.net_rx.max(),
+            s.net_tx.avg(),
+            s.net_tx.max(),
+        ])
+}
+
+fn insert_disk(transaction: &Transaction<'_>, ts: u64, disk: &DiskStats) -> rusqlite::Result<()> {
+    let key = [&disk.mount_point, &disk.label];
+    let known = transaction
+        .prepare_cached("SELECT id FROM disks WHERE mount_point = ?1 AND label = ?2")?
+        .query_row(key, |row| row.get::<_, i64>(0))
+        .optional()?;
+    let id = match known {
+        Some(id) => id,
+        None => {
+            transaction.execute(
+                "INSERT INTO disks (mount_point, label) VALUES (?1, ?2)",
+                key,
+            )?;
+            transaction.last_insert_rowid()
+        }
+    };
+    transaction
+        .prepare_cached(
+            "INSERT INTO disk_raw (disk_id, ts, n, read_avg, read_max, write_avg,
+                write_max, used_bytes, total_bytes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        )?
+        .execute(rusqlite::params![
+            id,
+            int(ts),
+            disk.n,
+            disk.read.avg(),
+            disk.read.max(),
+            disk.write.avg(),
+            disk.write.max(),
+            disk.used_bytes.map(int),
+            disk.total_bytes.map(int),
+        ])?;
+    Ok(())
+}
+
+fn insert_network(
+    transaction: &Transaction<'_>,
+    ts: u64,
+    network: &NetStats,
+) -> rusqlite::Result<()> {
+    let known = transaction
+        .prepare_cached("SELECT id, name FROM interfaces WHERE guid = ?1")?
+        .query_row([&network.guid], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })
+        .optional()?;
+    let id = match known {
+        Some((id, name)) => {
+            if name != network.name {
+                transaction.execute(
+                    "UPDATE interfaces SET name = ?1 WHERE id = ?2",
+                    rusqlite::params![network.name, id],
+                )?;
+            }
+            id
+        }
+        None => {
+            transaction.execute(
+                "INSERT INTO interfaces (guid, name) VALUES (?1, ?2)",
+                [&network.guid, &network.name],
+            )?;
+            transaction.last_insert_rowid()
+        }
+    };
+    transaction
+        .prepare_cached(
+            "INSERT INTO net_raw (iface_id, ts, n, rx_avg, rx_max, tx_avg, tx_max)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?
+        .execute(rusqlite::params![
+            id,
+            int(ts),
+            network.n,
+            network.rx.avg(),
+            network.rx.max(),
+            network.tx.avg(),
+            network.tx.max(),
+        ])?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::test_util::{TempDir, disk, network, snapshot};
+    use super::*;
+
+    fn writer(dir: &TempDir) -> Writer {
+        Writer::new(StoreConfig::new(dir.db()), Arc::default())
+    }
+
+    /// Muestras de 5 s: cada una llena una ventana.
+    fn feed(writer: &mut Writer, range: std::ops::Range<u64>) {
+        let now = Instant::now();
+        writer.last_attempt = Some(now); // sin guardar entre medias
+        for i in range {
+            assert!(writer.push(&snapshot(i * 5_000, Some(10.0)), now));
+        }
+    }
+
+    fn count(dir: &TempDir, table: &str) -> i64 {
+        Connection::open(dir.db())
+            .unwrap()
+            .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn status(writer: &Writer) -> StoreStatus {
+        writer.status.lock().clone()
+    }
+
+    /// Criterio de la 4.2.
+    #[test]
+    fn an_hour_of_five_second_samples_makes_720_rows() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        feed(&mut writer, 0..720);
+        writer.finish();
+        assert_eq!(count(&dir, "system_raw"), 720);
+        assert_eq!(status(&writer).saved_windows, 720);
+        assert_eq!(status(&writer).lost_windows, 0);
+    }
+
+    #[test]
+    fn every_column_is_saved_with_its_value() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        let mut sample = snapshot(5_000, Some(25.0));
+        sample.cpu.effective_freq_mhz = Some(3_000);
+        sample.disks = vec![disk("C:\\", "Windows", Some(100.0))];
+        sample.disks[0].write_bps = Some(50.0);
+        sample.networks = vec![network("guid-1", "Wi-Fi", Some(7.0))];
+        writer.push(&sample, Instant::now());
+        // La interfaz cambia de nombre: misma serie, nombre nuevo.
+        sample.ts_ms = 10_000;
+        sample.networks[0].name = "Casa".to_owned();
+        writer.push(&sample, Instant::now());
+        writer.finish();
+
+        let db = Connection::open(dir.db()).unwrap();
+        let text = |sql: &str| -> String { db.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            text(
+                "SELECT concat_ws('|', ts, n, cpu_avg, cpu_max, freq_avg, mem_used_avg,
+                    mem_used_max, mem_total, commit_avg, commit_limit, disk_read_avg,
+                    disk_read_max, disk_write_avg, disk_write_max, net_rx_avg, net_rx_max,
+                    ifnull(net_tx_avg, 'null'), ifnull(net_tx_max, 'null'))
+                 FROM system_raw WHERE ts = 5000"
+            ),
+            "5000|1|25.0|25.0|3000.0|6000.0|6000|16000|8000.0|20000|100.0|100.0|50.0|50.0|7.0|7.0|null|null"
+        );
+        assert_eq!(
+            text(
+                "SELECT concat_ws('|', mount_point, label, ts, n, read_avg, read_max,
+                    write_avg, write_max, used_bytes, total_bytes)
+                 FROM disk_raw JOIN disks ON disks.id = disk_id WHERE ts = 5000"
+            ),
+            "C:\\|Windows|5000|1|100.0|100.0|50.0|50.0|600|1000"
+        );
+        assert_eq!(
+            text(
+                "SELECT concat_ws('|', guid, name, count(*), max(rx_avg))
+                 FROM net_raw JOIN interfaces ON interfaces.id = iface_id"
+            ),
+            "guid-1|Casa|2|7.0"
+        );
+        drop(db);
+        assert_eq!(count(&dir, "disks"), 1);
+    }
+
+    #[test]
+    fn windows_are_written_in_batches() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        let start = Instant::now();
+        assert!(writer.save(start));
+        for second in 0..30 {
+            let now = start + Duration::from_secs(second);
+            writer.push(&snapshot(second * 1000, Some(1.0)), now);
+        }
+        assert_eq!(count(&dir, "system_raw"), 0, "aún no toca");
+        writer.push(
+            &snapshot(30_000, Some(1.0)),
+            start + Duration::from_secs(30),
+        );
+        assert_eq!(count(&dir, "system_raw"), 6, "el lote de 30 s");
+    }
+
+    #[test]
+    fn a_full_disk_keeps_the_windows_and_saves_them_later() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        assert!(writer.save(Instant::now()));
+        let limit = |writer: &Writer, pages: i64| {
+            let connection = writer.connection.as_ref().unwrap();
+            connection
+                .query_row(&format!("PRAGMA max_page_count = {pages}"), [], |_| Ok(()))
+                .unwrap();
+        };
+        limit(&writer, 1); // SQLite lo sube al tamaño actual: ni una página más.
+        feed(&mut writer, 0..301);
+        assert!(writer.save(Instant::now()), "se sigue intentando");
+        let StoreState::Failing { reason } = status(&writer).state else {
+            panic!("{:?}", status(&writer));
+        };
+        assert!(reason.contains("full"), "{reason}");
+        assert_eq!(count(&dir, "system_raw"), 0, "el lote entero se deshizo");
+        assert_eq!(writer.pending.len(), 300);
+
+        limit(&writer, 1_000_000);
+        assert!(writer.save(Instant::now()));
+        assert_eq!(count(&dir, "system_raw"), 300);
+        assert_eq!(status(&writer).state, StoreState::Recording);
+        assert_eq!(status(&writer).lost_windows, 0);
+    }
+
+    #[test]
+    fn a_locked_database_is_retried_and_does_not_block_for_long() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        assert!(writer.save(Instant::now()));
+        let other = Connection::open(dir.db()).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        feed(&mut writer, 0..11);
+        let start = Instant::now();
+        assert!(writer.save(start));
+        assert!(start.elapsed() < Duration::from_secs(1));
+        assert!(matches!(status(&writer).state, StoreState::Failing { .. }));
+
+        other.execute_batch("COMMIT").unwrap();
+        assert!(writer.save(Instant::now()));
+        assert_eq!(count(&dir, "system_raw"), 10);
+    }
+
+    #[test]
+    fn after_an_hour_without_saving_the_oldest_windows_are_dropped_and_counted() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        assert!(writer.save(Instant::now()));
+        feed(&mut writer, 0..731); // 730 ventanas completas y una abierta
+        assert_eq!(writer.pending.len(), 720);
+        assert_eq!(status(&writer).lost_windows, 10);
+        writer.finish();
+        let first: i64 = Connection::open(dir.db())
+            .unwrap()
+            .query_row("SELECT min(ts) FROM system_raw", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(first, 50_000);
+    }
+
+    #[test]
+    fn a_corrupt_database_is_set_aside_and_replaced() {
+        let dir = TempDir::new();
+        let garbage = b"esto no es una base de datos de SQLite\n".repeat(50);
+        fs::write(dir.db(), &garbage).unwrap();
+        let mut writer = writer(&dir);
+        feed(&mut writer, 0..3);
+        writer.finish();
+        assert_eq!(count(&dir, "system_raw"), 3);
+        let copy = status(&writer).corrupt_copy.expect("ruta de la copia");
+        assert!(copy.to_string_lossy().contains("systempulse.db.corrupt-"));
+        assert!(fs::read(copy).unwrap() == garbage, "la copia cambió");
+    }
+
+    /// La base se daña con la app abierta: no se pierde lo pendiente.
+    #[test]
+    fn corruption_found_while_writing_is_also_recovered() {
+        let dir = TempDir::new();
+        let mut first = writer(&dir);
+        feed(&mut first, 0..200);
+        first.finish();
+        drop(first);
+        // Se conserva la cabecera (la base abre) y se estropea todo lo demás.
+        let mut bytes = fs::read(dir.db()).unwrap();
+        bytes[4096..].fill(0xA5);
+        fs::write(dir.db(), &bytes).unwrap();
+
+        let mut writer = writer(&dir);
+        feed(&mut writer, 200..210);
+        writer.finish();
+        assert!(status(&writer).corrupt_copy.is_some());
+        assert_eq!(count(&dir, "system_raw"), 10);
+    }
+
+    #[test]
+    fn copies_of_corrupt_databases_are_never_overwritten() {
+        let dir = TempDir::new();
+        for content in ["uno", "dos", "tres"] {
+            fs::write(dir.db(), content).unwrap();
+            fs::write(suffixed(&dir.db(), "-wal"), content).unwrap();
+            let copy = set_aside(&dir.db()).unwrap();
+            assert_eq!(fs::read_to_string(&copy).unwrap(), content);
+            let wal = suffixed(&copy, "-wal");
+            assert_eq!(fs::read_to_string(wal).unwrap(), content);
+        }
+        assert_eq!(dir.files().len(), 6, "{:?}", dir.files());
+    }
+
+    #[test]
+    fn a_newer_database_turns_the_history_off_without_touching_it() {
+        let dir = TempDir::new();
+        let connection = open(&dir.db()).unwrap();
+        connection.pragma_update(None, "user_version", 99).unwrap();
+        drop(connection);
+        let before = fs::read(dir.db()).unwrap();
+        let mut writer = writer(&dir);
+        assert!(!writer.save(Instant::now()), "no tiene sentido seguir");
+        assert!(matches!(status(&writer).state, StoreState::Disabled { .. }));
+        assert!(fs::read(dir.db()).unwrap() == before, "la base cambió");
+        assert!(status(&writer).corrupt_copy.is_none());
+    }
+
+    #[test]
+    fn only_one_instance_writes_and_the_other_takes_over_when_it_closes() {
+        let dir = TempDir::new();
+        let mut first = writer(&dir);
+        let mut second = writer(&dir);
+        feed(&mut first, 0..3);
+        assert!(first.save(Instant::now()));
+        feed(&mut second, 0..3);
+        assert!(second.save(Instant::now()));
+        assert_eq!(status(&second).state, StoreState::OtherInstance);
+
+        // Las dos ven las mismas ventanas hasta que la primera se cierra.
+        feed(&mut first, 3..6);
+        feed(&mut second, 3..8);
+        first.finish();
+        drop(first);
+        second.finish();
+        assert_eq!(status(&second).state, StoreState::Recording);
+        assert_eq!(status(&second).lost_windows, 0);
+        assert_eq!(status(&second).conflicts, 0, "el solape es normal");
+        assert_eq!(count(&dir, "system_raw"), 8, "sin hueco en el relevo");
+    }
+
+    #[test]
+    fn a_clock_that_goes_back_keeps_the_existing_rows() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        feed(&mut writer, 100..110);
+        let now = Instant::now();
+        // Una hora distinta para las mismas ventanas, y otras nuevas.
+        for i in 95..105 {
+            writer.push(&snapshot(i * 5_000, Some(99.0)), now);
+        }
+        writer.finish();
+        assert_eq!(count(&dir, "system_raw"), 15);
+        assert_eq!(status(&writer).conflicts, 5);
+        let kept: f64 = Connection::open(dir.db())
+            .unwrap()
+            .query_row(
+                "SELECT cpu_avg FROM system_raw WHERE ts = 500000",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!((kept - 10.0).abs() < f64::EPSILON, "{kept}");
+    }
+
+    /// Ejecuta el bucle con `sent` muestras ya enviadas a un canal de 16 y un
+    /// ring que conserva las últimas `ring`.
+    fn run_late(dir: &TempDir, sent: u64, ring: usize) -> StoreStatus {
+        let (tx, rx) = broadcast::channel(16);
+        let samples: Vec<_> = (0..sent)
+            .map(|i| Arc::new(snapshot(i * 5_000, Some(10.0))))
+            .collect();
+        for sample in &samples {
+            tx.send(Arc::clone(sample)).unwrap();
+        }
+        drop(tx);
+        let kept = samples[samples.len() - ring..].to_vec();
+        let writer = writer(dir);
+        let status = Arc::clone(&writer.status);
+        run(rx, || kept.clone(), writer);
+        status.lock().clone()
+    }
+
+    #[test]
+    fn a_late_writer_recovers_from_the_ring_without_duplicates() {
+        let dir = TempDir::new();
+        let status = run_late(&dir, 100, 100);
+        assert_eq!(count(&dir, "system_raw"), 100);
+        assert_eq!((status.lost_samples, status.conflicts), (0, 0));
+    }
+
+    #[test]
+    fn samples_that_left_the_ring_are_counted_as_lost() {
+        let dir = TempDir::new();
+        let status = run_late(&dir, 100, 40);
+        assert_eq!(count(&dir, "system_raw"), 40);
+        assert_eq!((status.lost_samples, status.conflicts), (60, 0));
+    }
+}

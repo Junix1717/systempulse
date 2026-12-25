@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -102,6 +102,12 @@ impl Shared {
         }
     }
 
+    fn ring(&self) -> MutexGuard<'_, Ring<Snapshot>> {
+        // Un pánico mientras se tenía el lock no deja el ring a medias (cada
+        // operación es un `push` o una copia): se puede seguir usando.
+        self.ring.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Los temas con al menos un suscriptor ahora mismo.
     fn active_topics(&self) -> Topics {
         Topics {
@@ -134,6 +140,21 @@ impl Drop for TopicSubscription {
         self.shared
             .subscribers(self.topic)
             .fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Acceso al ring buffer desde otro hilo, sin tener el [`Sampler`].
+///
+/// No mantiene abierto el broadcast (ver `Shared`): quien lo guarde sigue
+/// recibiendo `Closed` cuando el sampler se apaga.
+#[derive(Debug, Clone)]
+pub struct RecentSnapshots(Arc<Shared>);
+
+impl RecentSnapshots {
+    /// Los snapshots guardados, del más viejo al más nuevo, sin procesos.
+    #[must_use]
+    pub fn to_vec(&self) -> Vec<Arc<Snapshot>> {
+        self.0.ring().to_vec()
     }
 }
 
@@ -305,13 +326,19 @@ impl Sampler {
     /// procesos (ADR 0006): solo sirven para precargar gráficos.
     #[must_use]
     pub fn recent(&self) -> Vec<Arc<Snapshot>> {
-        self.ring().to_vec()
+        self.shared.ring().to_vec()
+    }
+
+    /// El ring buffer, para leerlo desde otro hilo (el historial, tarea 4.2).
+    #[must_use]
+    pub fn recent_handle(&self) -> RecentSnapshots {
+        RecentSnapshots(Arc::clone(&self.shared))
     }
 
     /// El último snapshot, si ya hay alguno.
     #[must_use]
     pub fn latest(&self) -> Option<Arc<Snapshot>> {
-        self.ring().latest()
+        self.shared.ring().latest()
     }
 
     #[must_use]
@@ -322,15 +349,6 @@ impl Sampler {
     /// Detiene el hilo y espera a que termine el ciclo en curso.
     pub fn shutdown(mut self) {
         self.stop_and_join();
-    }
-
-    fn ring(&self) -> std::sync::MutexGuard<'_, Ring<Snapshot>> {
-        // Un pánico mientras se tenía el lock no deja el ring a medias (cada
-        // operación es un `push` o una copia): se puede seguir usando.
-        self.shared
-            .ring
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn stop_and_join(&mut self) {
@@ -421,11 +439,7 @@ fn run<C>(
                 } else {
                     Arc::clone(&snapshot)
                 };
-                shared
-                    .ring
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(for_ring);
+                shared.ring().push(for_ring);
                 shared.stats.cycles.fetch_add(1, Ordering::Relaxed);
                 // Sin receptores, `send` falla: no es un error, nadie escucha aún.
                 let _ = sender.send(snapshot);
