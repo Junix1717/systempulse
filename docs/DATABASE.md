@@ -1,8 +1,8 @@
 # Almacenamiento de SystemPulse
 
-_Última actualización: 2026-12-25 (tarea 4.3)._
+_Última actualización: 2026-12-25 (tarea 4.4)._
 
-> **Estado:** la app guarda los tres niveles (tareas 4.1 a 4.3, `systempulse_core::store`). **Todavía no hay retención ni consulta:** llegan en las tareas 4.4 y 4.5, y hasta entonces la base crece sin límite. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
+> **Estado:** la app guarda los tres niveles y borra lo que supera su plazo (tareas 4.1 a 4.4, `systempulse_core::store`). **Todavía no se puede consultar:** llega en la tarea 4.5. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
 
 ## Principios
 
@@ -108,7 +108,17 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 
 ## Retención (tarea 4.4)
 
-- El mismo hilo aplicará la retención cada hora y hará el vacuum incremental por partes. No debe borrar filas posteriores a `until_ts` del nivel siguiente.
+`store/retention.rs`, en el mismo hilo: al arrancar y cada hora, cuando los agregados están al día.
+
+- **Nunca borra algo sin agregar:** el corte de cada nivel no pasa del `until_ts` del siguiente, y baja al minuto o a la hora completa para no dejar intervalos a medias.
+- **Por tramos:** 6 h de ventanas, 3 días de minutos o 90 días de horas por transacción, con un límite de 200 ms por lote. Si no termina, sigue en el lote siguiente.
+- **Plazos:** `StoreConfig::retention` (`Retention`). Serán configurables en la 4.7.
+- **Vacuum incremental:** después de borrar, solo si sobra más de 1 MB libre en el archivo. Por debajo de eso, las escrituras siguientes reutilizan el espacio, y devolverlo solo gastaría disco. El archivo encoge cuando SQLite vuelca el WAL.
+- `disks` e `interfaces` no se limpian: son pocas filas y muy pequeñas.
+
+**Si el reloj se adelanta por error** (riesgo F4-3), todo parecería caducado. Mientras el último hueco de más de un día tenga menos de un día de datos detrás, la retención usa la hora **anterior al hueco**. No necesita guardar nada, y cumple también con quien usa la app un rato por semana: esperar 24 h seguidas de datos habría dejado crecer la base sin límite. Además, nunca se adelanta al reloj de Windows, por si quedaron filas fechadas en el futuro.
+
+**Limitaciones:** si el reloj sigue mal más de un día con la app en marcha, se borra lo que esa hora diga. Las filas fechadas en el futuro se quedan hasta que les llegue su plazo.
 
 ## Lectura (tarea 4.5)
 

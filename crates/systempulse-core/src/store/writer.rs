@@ -10,14 +10,15 @@ use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tracing::{debug, error, info, warn};
 
 use super::window::{DiskStats, NetStats, Window, WindowBuilder};
-use super::{StoreConfig, StoreState, StoreStatus, open, rollup};
+use super::{StoreConfig, StoreState, StoreStatus, open, retention, rollup};
+use crate::collect::unix_millis;
 use crate::error::StoreError;
 use crate::model::Snapshot;
 
@@ -29,6 +30,11 @@ const WRITE_BUSY_TIMEOUT: Duration = Duration::from_millis(250);
 /// milisegundos; el límite reparte el trabajo atrasado al arrancar y evita que
 /// retrase el cierre.
 const ROLLUP_BUDGET: Duration = Duration::from_millis(200);
+
+/// Cada cuánto se aplica la retención, y cuánto puede durar en un lote. Si no
+/// termina, sigue en el siguiente.
+const CLEAN_INTERVAL: Duration = Duration::from_secs(3600);
+const CLEAN_BUDGET: Duration = Duration::from_millis(200);
 
 /// Estado compartido con [`Store`](super::Store), que lo lee.
 #[derive(Debug, Default)]
@@ -116,6 +122,8 @@ pub(super) struct Writer {
     /// Ventanas completas que aún no están en la base.
     pending: VecDeque<Window>,
     last_attempt: Option<Instant>,
+    /// Última vez que terminó la retención.
+    last_clean: Option<Instant>,
     /// Ya se apartó una base dañada en esta sesión. Solo se hace una vez, para
     /// no llenar la carpeta de copias si el problema es del disco.
     replaced: bool,
@@ -133,6 +141,7 @@ impl Writer {
             windows: WindowBuilder::new(width_ms),
             pending: VecDeque::new(),
             last_attempt: None,
+            last_clean: None,
             replaced: false,
             connection: None,
             lock: None,
@@ -223,7 +232,8 @@ impl Writer {
         }
     }
 
-    /// Escribe las ventanas pendientes y pone al día los agregados.
+    /// Escribe las ventanas pendientes, pone al día los agregados y, cada hora,
+    /// aplica la retención.
     fn write_pending(&mut self) -> Result<(), StoreError> {
         if self.lock.is_none() {
             self.lock = Some(lock_file(&self.config.path)?);
@@ -244,7 +254,18 @@ impl Writer {
         }
         // Después de guardar y en otras transacciones: un fallo aquí no pierde
         // ventanas, y se reintenta en el siguiente lote.
-        rollup::advance(connection, ROLLUP_BUDGET)?;
+        let up_to_date = rollup::advance(connection, ROLLUP_BUDGET)?;
+        let clean_due = self
+            .last_clean
+            .is_none_or(|last| last.elapsed() >= CLEAN_INTERVAL);
+        // Con agregados atrasados se espera: la retención no podría borrar lo que
+        // falta por agregar y habría que repetirla.
+        if up_to_date && clean_due {
+            let now = int(unix_millis(SystemTime::now()));
+            if retention::clean(connection, &self.config.retention, now, CLEAN_BUDGET)? {
+                self.last_clean = Some(Instant::now());
+            }
+        }
         Ok(())
     }
 
@@ -872,6 +893,34 @@ mod tests {
         assert_eq!(rows(&dir, minute), [(0, 12, 25.0)]);
         assert_eq!(rows(&dir, hour), [(0, 12, 25.0)]);
         assert_eq!(status(&writer).state, StoreState::Recording);
+    }
+
+    /// La retención se aplica al arrancar, sobre lo que dejó otra sesión, y no se
+    /// repite en cada lote.
+    #[test]
+    fn retention_runs_at_startup_and_then_waits() {
+        let dir = TempDir::new();
+        let mut first = writer(&dir);
+        // Dos días y medio, con una ventana cada 5 minutos.
+        first.config.retention.raw = Duration::from_secs(100 * 24 * 3600);
+        for i in 0..720 {
+            let now = Instant::now();
+            first.push(&snapshot(i * 300_000, Some(10.0)), now);
+        }
+        first.finish();
+        drop(first);
+        assert_eq!(count(&dir, "system_raw"), 720);
+
+        let mut second = writer(&dir);
+        assert!(second.save(Instant::now()));
+        // 60 h de datos: quedan las últimas 48 y la ventana que cierra la cuenta.
+        assert_eq!(count(&dir, "system_raw"), 577);
+        assert_eq!(count(&dir, "system_1m"), 719, "los minutos se conservan");
+
+        second.config.retention.raw = Duration::from_secs(24 * 3600);
+        assert!(second.save(Instant::now()));
+        assert_eq!(count(&dir, "system_raw"), 577, "hasta dentro de una hora");
+        assert_eq!(status(&second).state, StoreState::Recording);
     }
 
     /// Un fallo al agregar no pierde las ventanas ni las cuenta dos veces.

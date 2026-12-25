@@ -2,12 +2,13 @@
 //!
 //! [`Store`] guarda en su propio hilo lo que publica el sampler (tarea 4.2): lo
 //! agrupa en ventanas de 5 s, escribe un lote cada 30 s y calcula los agregados de
-//! 1 minuto y 1 hora (tarea 4.3). Si el historial falla, la app sigue funcionando
-//! en tiempo real y [`Store::status`] dice por qué.
+//! 1 minuto y 1 hora (tarea 4.3). Cada hora borra lo que supera la [`Retention`]
+//! (tarea 4.4). Si el historial falla, la app sigue funcionando en tiempo real y
+//! [`Store::status`] dice por qué.
 //!
-//! La retención y las consultas llegan en las tareas siguientes
-//! (`docs/PHASE4.md` §8). El esquema se describe en `docs/DATABASE.md`.
+//! Las consultas llegan en la tarea siguiente (`docs/PHASE4.md` §8). El esquema se describe en `docs/DATABASE.md`.
 
+mod retention;
 mod rollup;
 mod schema;
 #[cfg(test)]
@@ -35,6 +36,29 @@ pub const DEFAULT_BATCH: Duration = Duration::from_secs(30);
 /// Cuánto se conserva en memoria lo que no se puede guardar.
 const MAX_PENDING: Duration = Duration::from_secs(3600);
 
+/// Cuánto tiempo se conserva cada nivel. Por defecto, 48 horas, 30 días y 365 días
+/// (ADR 0006).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Retention {
+    /// Ventanas crudas.
+    pub raw: Duration,
+    /// Agregados de 1 minuto.
+    pub minute: Duration,
+    /// Agregados de 1 hora.
+    pub hour: Duration,
+}
+
+impl Default for Retention {
+    fn default() -> Self {
+        const DAY: u64 = 24 * 3600;
+        Self {
+            raw: Duration::from_secs(2 * DAY),
+            minute: Duration::from_secs(30 * DAY),
+            hour: Duration::from_secs(365 * DAY),
+        }
+    }
+}
+
 /// Configuración del [`Store`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreConfig {
@@ -44,6 +68,8 @@ pub struct StoreConfig {
     pub window: Duration,
     /// Tiempo entre lotes.
     pub batch: Duration,
+    /// Cuánto se conserva.
+    pub retention: Retention,
 }
 
 impl StoreConfig {
@@ -54,6 +80,7 @@ impl StoreConfig {
             path,
             window: DEFAULT_WINDOW,
             batch: DEFAULT_BATCH,
+            retention: Retention::default(),
         }
     }
 

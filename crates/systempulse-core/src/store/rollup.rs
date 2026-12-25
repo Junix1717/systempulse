@@ -94,7 +94,7 @@ const TABLES: [Table; 3] = [
 ];
 
 /// Un nivel agregado y el nivel del que sale.
-struct Level {
+pub(super) struct Level {
     name: &'static str,
     source: &'static str,
     width_ms: i64,
@@ -104,13 +104,13 @@ struct Level {
 
 const HOUR_MS: i64 = 3_600_000;
 
-const MINUTE: Level = Level {
+pub(super) const MINUTE: Level = Level {
     name: "1m",
     source: "raw",
     width_ms: 60_000,
     chunk_ms: 6 * HOUR_MS,
 };
-const HOUR: Level = Level {
+pub(super) const HOUR: Level = Level {
     name: "1h",
     source: "1m",
     width_ms: HOUR_MS,
@@ -118,7 +118,8 @@ const HOUR: Level = Level {
 };
 
 impl Level {
-    fn floor(&self, ts: i64) -> i64 {
+    /// Inicio del intervalo de este nivel que contiene a `ts`.
+    pub(super) fn floor(&self, ts: i64) -> i64 {
         ts - ts.rem_euclid(self.width_ms)
     }
 
@@ -142,20 +143,20 @@ impl Level {
 }
 
 /// Agrega lo pendiente hasta terminar o agotar `budget`; el resto queda para la
-/// próxima llamada. Cada tramo es una transacción.
+/// próxima llamada, y devuelve `false`. Cada tramo es una transacción.
 pub(super) fn advance(
     connection: &mut Connection,
     budget: Duration,
-) -> Result<(), rusqlite::Error> {
+) -> Result<bool, rusqlite::Error> {
     let start = Instant::now();
     for level in [&MINUTE, &HOUR] {
-        while start.elapsed() < budget {
-            if !advance_chunk(connection, level)? {
-                break;
+        while advance_chunk(connection, level)? {
+            if start.elapsed() >= budget {
+                return Ok(false);
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Agrega un tramo de `level`. Devuelve `false` si no había nada pendiente.
@@ -205,7 +206,11 @@ fn pending(connection: &Connection, level: &Level) -> Result<Option<(i64, i64)>,
     Ok(first.map(|ts| (level.floor(ts), target)))
 }
 
-fn until(connection: &Connection, level: &Level) -> Result<Option<i64>, rusqlite::Error> {
+/// Hasta dónde se ha agregado `level` (exclusivo).
+pub(super) fn until(
+    connection: &Connection,
+    level: &Level,
+) -> Result<Option<i64>, rusqlite::Error> {
     connection
         .query_row(
             "SELECT until_ts FROM rollup_state WHERE level = ?1",
