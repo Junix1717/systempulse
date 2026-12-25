@@ -175,7 +175,8 @@ impl Topics {
 
 /// Milisegundos Unix de `time`. Una hora anterior a 1970 (reloj mal configurado)
 /// da 0 en lugar de hacer `panic`.
-pub(crate) fn unix_millis(time: SystemTime) -> u64 {
+#[must_use]
+pub fn unix_millis(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         // `as_millis` devuelve u128; un u64 alcanza para 584 millones de años.
         .map_or(0, |elapsed| {

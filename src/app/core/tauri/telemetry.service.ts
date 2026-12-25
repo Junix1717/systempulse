@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 import { Channel, invoke } from '@tauri-apps/api/core';
 
+import type { History } from '../generated/History';
+import type { HistoryRange } from '../generated/HistoryRange';
 import type { ProcessDetail } from '../generated/ProcessDetail';
 import type { Snapshot } from '../generated/Snapshot';
 import type { StaticInfo } from '../generated/StaticInfo';
@@ -35,6 +37,18 @@ export class TelemetryService {
   /** Ruta, usuario y padre de un proceso; `null` si ya no existe. */
   getProcessDetail(pid: number): Promise<ProcessDetail | null> {
     return invoke<ProcessDetail | null>('get_process_detail', { pid });
+  }
+
+  /**
+   * El historial guardado de un tramo. `disk` y `network` son el `id` de una unidad
+   * o interfaz de una respuesta anterior; `null` pide el total.
+   */
+  getHistory(
+    range: HistoryRange,
+    disk: number | null = null,
+    network: number | null = null,
+  ): Promise<History> {
+    return invoke<History>('get_history', { range, disk, network });
   }
 
   /** Abre un stream: `onSnapshot` recibe un snapshot por ciclo (push, sin polling). */

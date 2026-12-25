@@ -21,6 +21,7 @@
 
 mod cpu;
 mod disk;
+mod history;
 mod memory;
 mod network;
 mod process;
@@ -29,6 +30,9 @@ mod static_info;
 
 pub use cpu::{CpuMetrics, CpuUsageSource};
 pub use disk::{DiskKind, DiskMetrics};
+pub use history::{
+    History, HistoryDisk, HistoryLevel, HistoryNetwork, HistoryRange, HistorySeries, HistoryStats,
+};
 pub use memory::MemoryMetrics;
 pub use network::NetworkMetrics;
 pub use process::{ProcessDetail, ProcessMetrics};

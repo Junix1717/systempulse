@@ -6,8 +6,10 @@
 //! (tarea 4.4). Si el historial falla, la app sigue funcionando en tiempo real y
 //! [`Store::status`] dice por qué.
 //!
-//! Las consultas llegan en la tarea siguiente (`docs/PHASE4.md` §8). El esquema se describe en `docs/DATABASE.md`.
+//! [`history`] lee un tramo con su propia conexión (tarea 4.5). La vista llega en la
+//! tarea siguiente (`docs/PHASE4.md` §8). El esquema se describe en `docs/DATABASE.md`.
 
+mod query;
 mod retention;
 mod rollup;
 mod schema;
@@ -27,6 +29,7 @@ use tracing::error;
 
 use crate::engine::Sampler;
 use crate::error::StoreError;
+pub use query::{HistoryQuery, history};
 use writer::{SharedStatus, Writer};
 
 /// Duración de una ventana del nivel crudo por defecto (ADR 0006).

@@ -21,6 +21,11 @@ pub(super) fn check_version(connection: &Connection) -> Result<(), StoreError> {
     supported_version(connection, MIGRATIONS).map(drop)
 }
 
+/// `true` si la base tiene ya el esquema completo. Quien solo lee no puede migrar.
+pub(super) fn is_current(connection: &Connection) -> Result<bool, StoreError> {
+    Ok(supported_version(connection, MIGRATIONS)? == latest(MIGRATIONS))
+}
+
 /// Aplica las migraciones que falten.
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     apply(connection, MIGRATIONS)

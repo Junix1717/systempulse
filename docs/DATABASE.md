@@ -1,8 +1,8 @@
 # Almacenamiento de SystemPulse
 
-_Última actualización: 2026-12-25 (tarea 4.4)._
+_Última actualización: 2026-12-25 (tarea 4.5)._
 
-> **Estado:** la app guarda los tres niveles y borra lo que supera su plazo (tareas 4.1 a 4.4, `systempulse_core::store`). **Todavía no se puede consultar:** llega en la tarea 4.5. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
+> **Estado:** la app guarda los tres niveles y borra lo que supera su plazo (tareas 4.1 a 4.4, `systempulse_core::store`), y se puede consultar con `get_history` (4.5). **Todavía no se ve en la interfaz:** llega en la tarea 4.6. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
 
 ## Principios
 
@@ -81,7 +81,7 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 - **Hora repetida:** si ya hay una fila para esa ventana (el reloj retrocedió, o la app se reabrió en los mismos 5 s), se conserva la anterior y se cuenta el conflicto. Los ajustes del reloj de menos de una ventana no la parten.
 - `Store::status()` da el estado (`StoreState`) y los contadores. La interfaz los mostrará en la 4.6; hasta entonces solo están en el log.
 
-**Limitación con muestreo de 5 s:** cada ventana recibe una sola muestra. Si cae justo en el límite entre dos, unos milisegundos de variación pueden dejar una ventana con dos muestras y la siguiente vacía. La consulta (4.5) debe tenerlo en cuenta para no dibujar un hueco falso.
+**Limitación con muestreo de 5 s:** cada ventana recibe una sola muestra. Si cae justo en el límite entre dos, unos milisegundos de variación pueden dejar una ventana con dos muestras y la siguiente vacía. La consulta lo tiene en cuenta (ver «Lectura»).
 
 **Para pruebas con la app real:** la variable `SYSTEMPULSE_DATA_DIR` sustituye la carpeta de datos completa (base, ajustes y logs).
 
@@ -122,8 +122,33 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 
 ## Lectura (tarea 4.5)
 
-- `get_history` usa `spawn_blocking` y una conexión de solo lectura que se cierra al terminar.
-- Niveles: 1 h, crudo; 24 h y 7 días, minuto; 30 días, hora. Agrupa en Rust, con ≤ 2.000 puntos por serie y en < 200 ms.
+`store/query.rs`. El comando `get_history(range, disk, network)` la llama dentro de `spawn_blocking`. `disk` y `network` son el `id` de una unidad o una interfaz (cada respuesta trae la lista de las que tienen datos) o `null` para el total.
+
+| Rango | Nivel | Paso | Puntos por serie | Estadísticas |
+| --- | --- | --- | --- | --- |
+| 1 h | crudo | 5 s (o la ventana, si es mayor) | 720 | crudo |
+| 24 h | minuto | 1 min | 1.440 | minuto |
+| 7 días | minuto | 10 min | 1.008 | minuto |
+| 30 días | hora | 1 h | 720 | minuto |
+
+- **Rejilla uniforme:** `startMs`, `stepMs` y un array por serie, con `null` en los huecos. Solo entran intervalos terminados: en 30 días, la hora en curso aparece al completarse. Las filas fechadas en el futuro quedan fuera.
+- **Conexión de solo lectura por consulta**, con caché de 512 KB, que se cierra al terminar. No bloquea al escritor ni espera por él. Una sola transacción: todas las series ven la base en el mismo instante. Leer nunca crea ni migra la base; si falta, todo son huecos.
+- **Estadísticas:** media ponderada, máximo real y p95 (rango más cercano) de las medias del nivel. Si la retención de minutos no cubre las mismas horas, las de 30 días usan las horas; `statsLevel` dice cuál.
+- **Huecos falsos:** con muestreo de 5 s, una ventana vacía junto a otra con dos muestras no es un hueco, sino una muestra que cruzó el límite: toma el valor de esa vecina. Solo se aplica si las vecinas tienen una o dos muestras.
+- **Lectura anticipada:** antes de los rangos de 7 y 30 días se lee el archivo de corrido (máximo 128 MB) para que Windows lo deje en su caché. Las tablas crecen a la vez, así que sus páginas están repartidas, y pedir miles de 4 KB al disco es lento.
+
+**Tiempos** con toda la retención llena (33,6 MB, 2 unidades y 2 interfaces) y una unidad y una interfaz elegidas; mediana y peor caso de 10 (`history_probe`, 2026-12-25, enchufado). «En frío» = archivo fuera de la caché de Windows, sin reiniciar:
+
+| Rango | En frío | En caliente | JSON |
+| --- | --- | --- | --- |
+| 1 h | 9 ms (10) | 4 ms (5) | 89 KB |
+| 24 h | 17 ms (24) | 4 ms (7) | 178 KB |
+| 7 días | 45 ms (61) | 16 ms (19) | 127 KB |
+| 30 días | 65 ms (89) | 36 ms (43) | 89 KB |
+
+**Tras reiniciar el equipo** (2026-12-25, primera lectura del archivo desde el arranque, una sola medición), 30 días tardó **102 ms**.
+
+Sin la lectura anticipada, 30 días en frío tardaba 188 ms, con un peor caso de 358 (base de 29,6 MB, con menos columnas).
 
 ## Medición previa de memoria (2026-12-18)
 
@@ -143,4 +168,3 @@ Antes de diseñar la Fase 4 se midió cuánta memoria añade SQLite, porque el w
 ## Pendiente
 
 - Tamaño real de la base tras 24 h y tras 7 días de uso.
-- Tiempo de las consultas con el disco en frío (4.5).

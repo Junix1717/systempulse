@@ -413,9 +413,10 @@ impl Column {
 /// Percentil 95 por rango más cercano: el menor de los datos que es mayor o igual
 /// que al menos el 95 % de ellos. Siempre es uno de los datos, nunca uno interpolado.
 pub(super) fn percentile_95(mut values: Vec<f64>) -> Option<f64> {
-    values.sort_by(f64::total_cmp);
-    let rank = (values.len() * 95).div_ceil(100);
-    values.get(rank.checked_sub(1)?).copied()
+    let index = (values.len() * 95).div_ceil(100).checked_sub(1)?;
+    // Coloca solo ese elemento en su sitio, sin ordenar el resto.
+    let (_, value, _) = values.select_nth_unstable_by(index, f64::total_cmp);
+    Some(*value)
 }
 
 #[cfg(test)]
