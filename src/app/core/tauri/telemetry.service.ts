@@ -6,6 +6,7 @@ import type { HistoryRange } from '../generated/HistoryRange';
 import type { ProcessDetail } from '../generated/ProcessDetail';
 import type { Snapshot } from '../generated/Snapshot';
 import type { StaticInfo } from '../generated/StaticInfo';
+import type { StoreStatus } from '../generated/StoreStatus';
 import type { Topic } from '../generated/Topic';
 
 /** Un stream de snapshots abierto en el backend. */
@@ -49,6 +50,11 @@ export class TelemetryService {
     network: number | null = null,
   ): Promise<History> {
     return invoke<History>('get_history', { range, disk, network });
+  }
+
+  /** Si el historial se está guardando y, si no, por qué. */
+  getHistoryStatus(): Promise<StoreStatus> {
+    return invoke<StoreStatus>('get_history_status');
   }
 
   /** Abre un stream: `onSnapshot` recibe un snapshot por ciclo (push, sin polling). */

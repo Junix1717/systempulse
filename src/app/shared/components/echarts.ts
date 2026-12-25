@@ -1,12 +1,12 @@
 import { InjectionToken } from '@angular/core';
 import { LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
+import { DataZoomInsideComponent, GridComponent, TooltipComponent } from 'echarts/components';
 import { init, use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 
 // Único sitio que importa ECharts. Importación modular: solo entra en el build
 // lo que se registra aquí.
-use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
+use([LineChart, DataZoomInsideComponent, GridComponent, TooltipComponent, CanvasRenderer]);
 
 export type { ECharts, EChartsCoreOption } from 'echarts/core';
 

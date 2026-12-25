@@ -25,7 +25,9 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use rusqlite::Connection;
+use serde::Serialize;
 use tracing::error;
+use ts_rs::TS;
 
 use crate::engine::Sampler;
 use crate::error::StoreError;
@@ -94,8 +96,10 @@ impl StoreConfig {
     }
 }
 
-/// Qué está haciendo el historial.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Qué está haciendo el historial. En JSON, `kind` dice la variante.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
 pub enum StoreState {
     /// Aún no ha abierto la base.
     #[default]
@@ -111,7 +115,9 @@ pub enum StoreState {
 }
 
 /// Estado y contadores del historial. Nada se pierde sin quedar aquí.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub struct StoreStatus {
     pub state: StoreState,
     /// Ventanas guardadas en esta sesión.

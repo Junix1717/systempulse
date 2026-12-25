@@ -16,7 +16,7 @@ const NARROW_QUERY = '(max-width: 1099px)';
  * contenido de la ruta activa.
  *
  * - La barra se pliega a iconos con su botón, y sola en ventanas estrechas.
- * - `Ctrl+1…7` abre las secciones del MVP.
+ * - `Ctrl+1…8` abre las secciones del MVP.
  * - Abre la suscripción de telemetría, única para toda la app (tarea 3.3).
  * - Carga los ajustes del usuario: tema, unidades e intervalo (tarea 3.9).
  */

@@ -1,10 +1,23 @@
-//! Comando del historial (tarea 4.5).
+//! Comandos del historial (tareas 4.5 y 4.6).
 
 use std::time::SystemTime;
 
 use systempulse_core::collect::unix_millis;
 use systempulse_core::model::{History, HistoryRange};
-use systempulse_core::store::{DEFAULT_WINDOW, HistoryQuery, history};
+use systempulse_core::store::{DEFAULT_WINDOW, HistoryQuery, StoreStatus, history};
+use tauri::State;
+
+use crate::telemetry::{Running, Telemetry};
+
+/// Si el historial se está guardando y, si no, por qué.
+///
+/// # Errors
+///
+/// Si el motor de muestreo no está en marcha.
+#[tauri::command]
+pub fn get_history_status(telemetry: State<'_, Telemetry>) -> Result<StoreStatus, String> {
+    telemetry.with_running(Running::store_status)
+}
 
 /// El historial de `range`, con el total de disco y red o con los de la unidad y la
 /// interfaz pedidas (sus `id` vienen en `disks` y `networks` de cada respuesta).

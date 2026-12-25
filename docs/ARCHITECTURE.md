@@ -62,6 +62,7 @@ Hexagonal ligera en tres capas:
 | Comandos `get_static_info`, `get_recent`, `subscribe(topics, onSnapshot) -> id`, `unsubscribe(id)`, `get_process_detail(pid)` | `src/commands/telemetry.rs` | ✅ Tarea 3.11. Sustituyen a `ping` y al heartbeat de la 1.7 |
 | `SettingsState` (ajustes leídos al arrancar, `Mutex` que ordena las actualizaciones) y comandos `get_settings`, `update_settings(settings)` (valida, guarda y aplica el intervalo en caliente; si algo falla no cambia nada). El sampler arranca con el intervalo guardado | `src/settings.rs`, `src/commands/settings.rs` | ✅ Tarea 3.12 |
 | `get_history(range, disk, network)`: llama a `store::history` dentro de `spawn_blocking` | `src/commands/history.rs` | ✅ Tarea 4.5 |
+| `get_history_status`: `Store::status()`, o «desactivado» si el historial no arrancó | `src/commands/history.rs` | ✅ Tarea 4.6 |
 | `set_window_theme(theme)`: tema de la barra de título nativa (`light`, `dark` o `system`) sin ampliar las capabilities | `src/commands/window.rs` | ✅ Tarea 3.1 |
 | Cierre de los streams al recargar o navegar (`on_page_load`, `PageLoadEvent::Started`) | `src/lib.rs` | ✅ Tarea 3.11 |
 | Logs con `tracing`: archivo diario (14 días) escrito en un hilo aparte, consola en debug, filtro `SYSTEMPULSE_LOG`, hook de `panic`, vaciado en `RunEvent::Exit` | `src/logging.rs`, `src/lib.rs` | ✅ (tarea 1.8) |
@@ -80,8 +81,9 @@ Hexagonal ligera en tres capas:
 | Stores: `TelemetryStore` (única suscripción del sistema, precarga, `latest`, `series` y `revision`), `StaticInfoStore` y `ProcessStore` (uno por vista, abre y cierra el stream de procesos) | `app/core/stores/` | ✅ Tarea 3.3 |
 | `SeriesBuffer` (circular, `Float64Array`, huecos como `NaN`) y `SeriesGroup` (series con eje de tiempo común; las de dispositivos que desaparecen se descartan al salir de la ventana) | `app/core/series/` | ✅ Tarea 3.3 |
 | Tipos generados con `ts-rs` (uno por archivo: `Snapshot.ts`, `CpuMetrics.ts`…) | `app/core/generated/` | ✅ Tarea 2.1. Los escribe `cargo test`; el CI falla si están desactualizados. Fuera de ESLint y Prettier |
-| Shell: barra lateral con las 11 secciones (`sections.ts`), plegable (botón y `matchMedia` < 1100 px), atajos `Ctrl+1…7` y `<router-outlet>` del contenido | `app/layout/` | ✅ Tarea 3.2 |
-| Rutas hijas del shell, cada una con carga diferida: `overview`, `cpu`, `memory`, `storage`, `network`, `processes`, `settings` (provisionales con `PendingView` hasta tener su vista) y las 4 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
+| Shell: barra lateral con las 11 secciones (`sections.ts`), plegable (botón y `matchMedia` < 1100 px), atajos `Ctrl+1…8` y `<router-outlet>` del contenido | `app/layout/` | ✅ Tarea 3.2 |
+| Vista Historial: pide el tramo al cambiar de rango o dispositivo y cada minuto (el aviso sale de los snapshots, así que minimizada no consulta). `sp-chart` con `historical` añade fechas en el eje y zoom compartido con `[(zoom)]` | `app/features/history/` | ✅ Tarea 4.6 |
+| Rutas hijas del shell, cada una con carga diferida: `overview`, `cpu`, `memory`, `storage`, `network`, `processes`, `history`, `settings` (provisionales con `PendingView` hasta tener su vista) y las 3 «Próximamente» con `ComingSoonPage`; `''` redirige a `overview` | `app/app.routes.ts`, `features/` | ✅ Tarea 3.2 |
 | Iconos (`<sp-icon>`, trazados de Fluent UI System Icons, MIT) y `PendingView` | `app/shared/icons/`, `app/shared/components/` | ✅ Tarea 3.2 |
 | Formatos de métricas (funciones puras y pipes) y componentes SVG: `sp-metric-card`, `sp-sparkline`, `sp-gauge`, `sp-core-grid`, `sp-unavailable`. Reciben valores por `input`; ninguno conoce los stores | `app/shared/pipes/`, `app/shared/components/` | ✅ Tarea 3.4 |
 | `sp-chart` (una instancia de ECharts por gráfico, actualizada con `setOption` y liberada al destruirlo; ECharts solo se importa en `echarts.ts`) y `sp-data-table` (scroll virtual de la CDK) | `app/shared/components/` | ✅ Tarea 3.4 |
@@ -95,7 +97,7 @@ Hexagonal ligera en tres capas:
 
 Hay dos patrones, y los dos están probados en la ventana real:
 
-1. **Petición → respuesta** con `invoke('comando', args)`. Lo usan `get_static_info`, `get_recent` y `get_process_detail`, y `get_settings`/`update_settings` (3.12), y `get_history` (4.5).
+1. **Petición → respuesta** con `invoke('comando', args)`. Lo usan `get_static_info`, `get_recent` y `get_process_detail`, y `get_settings`/`update_settings` (3.12), y `get_history` y `get_history_status` (4.5 y 4.6).
 2. **Streaming del backend** con `tauri::ipc::Channel<T>`. Es el patrón de la telemetría en tiempo real: el backend empuja los datos y la UI **no** hace polling.
    - Los argumentos en `snake_case` de Rust llegan como `camelCase` en JS (`on_snapshot` → `onSnapshot`).
    - **Ciclo de vida:** `Channel::send` sigue devolviendo `Ok` tras recargar la página aunque nadie escuche. Un error de envío no indica que el frontend se haya ido, así que todo stream necesita una cancelación explícita: `unsubscribe(id)` o, al recargar la página, `on_page_load` cierra todos (tarea 3.11).

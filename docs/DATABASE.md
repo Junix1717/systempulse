@@ -1,8 +1,8 @@
 # Almacenamiento de SystemPulse
 
-_Última actualización: 2026-12-25 (tarea 4.5)._
+_Última actualización: 2026-12-25 (tarea 4.6)._
 
-> **Estado:** la app guarda los tres niveles y borra lo que supera su plazo (tareas 4.1 a 4.4, `systempulse_core::store`), y se puede consultar con `get_history` (4.5). **Todavía no se ve en la interfaz:** llega en la tarea 4.6. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
+> **Estado:** la app guarda los tres niveles y borra lo que supera su plazo (tareas 4.1 a 4.4, `systempulse_core::store`), y la vista Historial los muestra con `get_history` (4.5 y 4.6). Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
 
 ## Principios
 
@@ -79,7 +79,7 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 - **Una sola instancia escribe:** toma el bloqueo de Windows sobre `systempulse.lock`, un archivo vacío que se queda en la carpeta. La otra reintenta en cada lote y toma el relevo si la primera se cierra.
 - **Base dañada:** se renombra a `systempulse.db.corrupt-<fecha UTC>` (con su `-wal` y `-shm`) y se crea otra. Una vez por sesión como máximo. Nunca se borra.
 - **Hora repetida:** si ya hay una fila para esa ventana (el reloj retrocedió, o la app se reabrió en los mismos 5 s), se conserva la anterior y se cuenta el conflicto. Los ajustes del reloj de menos de una ventana no la parten.
-- `Store::status()` da el estado (`StoreState`) y los contadores. La interfaz los mostrará en la 4.6; hasta entonces solo están en el log.
+- `Store::status()` da el estado (`StoreState`) y los contadores. `get_history_status` los envía a la vista Historial, que avisa si no se está guardando, si se perdió algo o si la base se sustituyó.
 
 **Limitación con muestreo de 5 s:** cada ventana recibe una sola muestra. Si cae justo en el límite entre dos, unos milisegundos de variación pueden dejar una ventana con dos muestras y la siguiente vacía. La consulta lo tiene en cuenta (ver «Lectura»).
 
