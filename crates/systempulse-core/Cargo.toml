@@ -15,6 +15,7 @@ workspace = true
 
 # Regla de ADR 0001: este crate NUNCA depende de `tauri`.
 [dependencies]
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sysinfo.workspace = true

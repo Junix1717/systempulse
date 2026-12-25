@@ -36,6 +36,12 @@ pub fn settings_file() -> Option<PathBuf> {
     data_dir().map(|dir| dir.join("settings.json"))
 }
 
+/// Base de datos del historial: `%LOCALAPPDATA%\SystemPulse\systempulse.db` (Fase 4).
+#[must_use]
+pub fn database_file() -> Option<PathBuf> {
+    data_dir().map(|dir| dir.join("systempulse.db"))
+}
+
 /// Lógica de [`data_dir`] separada de la lectura del entorno, para poder
 /// probarla sin modificar variables de entorno del proceso (en Rust 2024
 /// `std::env::set_var` es `unsafe`, porque no es seguro con varios hilos).

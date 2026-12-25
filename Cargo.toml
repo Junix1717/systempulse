@@ -84,6 +84,16 @@ thiserror = "2.0.21"
 # sin runtime ni macros (el sampler es un `std::thread`; Tauri aporta el runtime).
 # Ya la compilaba Tauri (1.54.2): no anade nada nuevo al arbol.
 tokio = { version = "1.54.2", default-features = false, features = ["sync"] }
+
+# Almacenamiento (tarea 4.1, PHASE4 §9): SQLite para el historial.
+# - `bundled` compila SQLite dentro del ejecutable: sin DLL del sistema y con una
+#   version conocida. Necesita el compilador de C de MSVC, que Rust ya exige aqui.
+# - `cache` reutiliza las sentencias preparadas (`prepare_cached`) en cada lote.
+# - Sin las features por defecto, que solo anaden el soporte de WebAssembly.
+# Las migraciones son codigo propio (`store::schema`): `rusqlite_migration` 2.9 exige
+# rusqlite 0.43 (ADR 0008, D15).
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
+
 # Benchmarks (solo desarrollo, tarea 2.10): medición estadística con
 # calentamiento, muchas iteraciones e intervalos de confianza, y comparación
 # con la ejecución anterior. Sin features por defecto: `rayon` y `plotters` solo
