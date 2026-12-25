@@ -15,13 +15,17 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   byteUnits: 'binary',
   networkUnits: 'bits',
+  storeIntervalMs: 5000,
+  rawRetentionHours: 48,
+  minuteRetentionDays: 30,
+  hourRetentionDays: 365,
 };
 
 /**
  * Ajustes del usuario (tarea 3.9). Los carga el shell al arrancar; los cambios
  * se guardan en `settings.json` y se aplican al momento, sin reiniciar:
  *
- * - el intervalo, en el backend (el sampler lo usa desde el siguiente ciclo);
+ * - el intervalo y los del historial, en el backend, desde la siguiente muestra;
  * - el tema, en `ThemeService`;
  * - las unidades, en `format`, que las vistas leen dentro de sus `computed`.
  */

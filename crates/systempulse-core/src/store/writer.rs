@@ -14,10 +14,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
 use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::watch;
 use tracing::{debug, error, info, warn};
 
 use super::window::{DiskStats, NetStats, Window, WindowBuilder};
-use super::{StoreConfig, StoreState, StoreStatus, open, retention, rollup};
+use super::{StoreConfig, StoreOptions, StoreState, StoreStatus, open, retention, rollup};
 use crate::collect::unix_millis;
 use crate::error::StoreError;
 use crate::model::Snapshot;
@@ -51,10 +52,12 @@ impl SharedStatus {
 /// guardar lo pendiente, o antes si la base no se puede usar.
 ///
 /// `recent` devuelve el *ring buffer* del sampler, para recuperar lo perdido si
-/// este hilo se retrasa más de lo que cabe en el canal.
+/// este hilo se retrasa más de lo que cabe en el canal. `options` trae los cambios de
+/// configuración, que se miran con cada muestra.
 pub(super) fn run(
     mut snapshots: broadcast::Receiver<Arc<Snapshot>>,
     recent: impl Fn() -> Vec<Arc<Snapshot>>,
+    mut options: watch::Receiver<StoreOptions>,
     mut writer: Writer,
 ) {
     // Abre ya la base, para que un problema se vea al arrancar.
@@ -75,6 +78,9 @@ pub(super) fn run(
                     continue;
                 }
                 last = Some(snapshot.ts_ms);
+                if options.has_changed().unwrap_or(false) {
+                    writer.apply(*options.borrow_and_update());
+                }
                 if !writer.push(&snapshot, Instant::now()) {
                     return;
                 }
@@ -134,7 +140,7 @@ pub(super) struct Writer {
 
 impl Writer {
     pub fn new(config: StoreConfig, status: Arc<SharedStatus>) -> Self {
-        let width_ms = u64::try_from(config.window.as_millis()).unwrap_or(u64::MAX);
+        let width_ms = width_ms(&config.options);
         Self {
             config,
             status,
@@ -146,6 +152,18 @@ impl Writer {
             connection: None,
             lock: None,
         }
+    }
+
+    /// Usa otra ventana y otra retención desde la siguiente muestra. Si cambia la
+    /// retención, se aplica ya, sin esperar al lote ni a la hora siguiente.
+    fn apply(&mut self, options: StoreOptions) {
+        info!(?options, "configuración del historial cambiada");
+        self.windows.set_width(width_ms(&options));
+        if options.retention != self.config.options.retention {
+            self.last_clean = None;
+            self.last_attempt = None;
+        }
+        self.config.options = options;
     }
 
     /// Añade una muestra y guarda si toca. Devuelve `false` si no tiene sentido
@@ -262,7 +280,12 @@ impl Writer {
         // falta por agregar y habría que repetirla.
         if up_to_date && clean_due {
             let now = int(unix_millis(SystemTime::now()));
-            if retention::clean(connection, &self.config.retention, now, CLEAN_BUDGET)? {
+            if retention::clean(
+                connection,
+                &self.config.options.retention,
+                now,
+                CLEAN_BUDGET,
+            )? {
                 self.last_clean = Some(Instant::now());
             }
         }
@@ -304,6 +327,10 @@ impl Writer {
         }
         status.state = state;
     }
+}
+
+fn width_ms(options: &StoreOptions) -> u64 {
+    u64::try_from(options.window.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// Suma un lote guardado a los contadores.
@@ -902,7 +929,7 @@ mod tests {
         let dir = TempDir::new();
         let mut first = writer(&dir);
         // Dos días y medio, con una ventana cada 5 minutos.
-        first.config.retention.raw = Duration::from_secs(100 * 24 * 3600);
+        first.config.options.retention.raw = Duration::from_secs(100 * 24 * 3600);
         for i in 0..720 {
             let now = Instant::now();
             first.push(&snapshot(i * 300_000, Some(10.0)), now);
@@ -917,10 +944,38 @@ mod tests {
         assert_eq!(count(&dir, "system_raw"), 577);
         assert_eq!(count(&dir, "system_1m"), 719, "los minutos se conservan");
 
-        second.config.retention.raw = Duration::from_secs(24 * 3600);
+        second.config.options.retention.raw = Duration::from_secs(24 * 3600);
         assert!(second.save(Instant::now()));
         assert_eq!(count(&dir, "system_raw"), 577, "hasta dentro de una hora");
         assert_eq!(status(&second).state, StoreState::Recording);
+    }
+
+    /// Criterio de la 4.7: reducir la retención borra al momento; cambiar solo la
+    /// ventana, no.
+    #[test]
+    fn a_shorter_retention_is_applied_with_the_next_sample() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        let now = Instant::now();
+        // Dos días, con una ventana cada 5 minutos.
+        for i in 0..576 {
+            writer.push(&snapshot(i * 300_000, Some(10.0)), now);
+        }
+        assert!(writer.save(now));
+        assert_eq!(count(&dir, "system_raw"), 575);
+
+        let mut options = writer.config.options;
+        options.window = Duration::from_secs(60);
+        writer.apply(options);
+        writer.push(&snapshot(576 * 300_000, Some(10.0)), now);
+        assert_eq!(count(&dir, "system_raw"), 575, "aún no toca guardar");
+
+        options.retention.raw = Duration::from_secs(24 * 3600);
+        writer.apply(options);
+        writer.push(&snapshot(577 * 300_000, Some(10.0)), now);
+        // Las últimas 24 h: 288 intervalos y la ventana que cierra la cuenta.
+        assert_eq!(count(&dir, "system_raw"), 289);
+        assert_eq!(count(&dir, "system_1m"), 576, "los minutos se conservan");
     }
 
     /// Un fallo al agregar no pierde las ventanas ni las cuenta dos veces.
@@ -968,7 +1023,8 @@ mod tests {
         let kept = samples[samples.len() - ring..].to_vec();
         let writer = writer(dir);
         let status = Arc::clone(&writer.status);
-        run(rx, || kept.clone(), writer);
+        let (_options, changes) = watch::channel(StoreOptions::default());
+        run(rx, || kept.clone(), changes, writer);
         status.lock().clone()
     }
 

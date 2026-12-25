@@ -10,4 +10,20 @@ export type Settings = {
 /**
  * Intervalo de muestreo en milisegundos (500 – 5000).
  */
-sampleIntervalMs: number, theme: Theme, byteUnits: ByteUnits, networkUnits: NetworkUnits, };
+sampleIntervalMs: number, theme: Theme, byteUnits: ByteUnits, networkUnits: NetworkUnits, 
+/**
+ * Cada cuánto se guarda un punto del historial: 1, 5, 15, 30 o 60 s.
+ */
+storeIntervalMs: number, 
+/**
+ * Cuánto se conservan los puntos: 24, 48 o 168 horas.
+ */
+rawRetentionHours: number, 
+/**
+ * Cuánto se conservan los resúmenes por minuto: 7, 30 o 90 días.
+ */
+minuteRetentionDays: number, 
+/**
+ * Cuánto se conservan los resúmenes por hora: 90 o 365 días.
+ */
+hourRetentionDays: number, };

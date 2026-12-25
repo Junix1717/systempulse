@@ -8,17 +8,25 @@
 // 3. Tras reiniciar, la app arranca a 2 s (log `interval_ms=2000`).
 //    Después se vuelve al intervalo original en caliente.
 // 4. Con un settings.json corrupto, la app arranca con los valores por
-//    defecto, lo avisa en el log y no toca el archivo.
+//    defecto (y la retención máxima, para no borrar historial), lo avisa en el log y no toca el archivo.
 //
-// Toca el settings.json real del usuario: lo copia al empezar y lo deja como
-// estaba al terminar (o lo borra si no existía). Se niega a empezar si ya hay
-// una instancia de la app abierta.
+// Usa una carpeta de datos temporal (SYSTEMPULSE_DATA_DIR): nunca toca los ajustes
+// del usuario. Se niega a empezar si ya hay una instancia de la app abierta.
 //
 // Uso: node scripts/verify-settings.mjs <exe> <puerto>
 //   (por ejemplo, target\debug\systempulse.exe 9333)
 // Sale con código 0 si todo es correcto. Ver docs/TESTING.md.
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -26,7 +34,7 @@ import { connect, sleep } from './cdp.mjs';
 
 const exe = resolve(process.argv[2] ?? 'target/debug/systempulse.exe');
 const port = process.argv[3] ?? '9333';
-const dataDir = join(process.env.LOCALAPPDATA ?? '', 'SystemPulse');
+const dataDir = mkdtempSync(join(tmpdir(), 'systempulse-verify-settings-'));
 const settingsFile = join(dataDir, 'settings.json');
 const logsDir = join(dataDir, 'logs');
 
@@ -43,6 +51,7 @@ const running = async () =>
   Number(await powershell('@(Get-Process -Name systempulse -ErrorAction SilentlyContinue).Count'));
 
 function latestLog() {
+  if (!existsSync(logsDir)) return undefined;
   const files = readdirSync(logsDir)
     .filter((name) => name.endsWith('.log'))
     .map((name) => join(logsDir, name));
@@ -56,6 +65,7 @@ async function launch() {
   const child = spawn(exe, [], {
     env: {
       ...process.env,
+      SYSTEMPULSE_DATA_DIR: dataDir,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     },
     stdio: 'ignore',
@@ -102,7 +112,6 @@ if ((await running()) > 0) {
   console.error('Hay una instancia de systempulse abierta: ciérrala antes de ejecutar el script.');
   process.exit(2);
 }
-const backup = existsSync(settingsFile) ? readFileSync(settingsFile) : null;
 const checks = {};
 const details = {};
 let app;
@@ -160,6 +169,11 @@ try {
     theme: 'system',
     byteUnits: 'binary',
     networkUnits: 'bits',
+    storeIntervalMs: 5000,
+    // No se sabe qué retención había: la máxima, para no borrar nada.
+    rawRetentionHours: 168,
+    minuteRetentionDays: 90,
+    hourRetentionDays: 365,
   };
   checks.corruptGivesDefaults =
     JSON.stringify((await invoke(app.cdp, 'get_settings')).value) === JSON.stringify(defaults);
@@ -174,8 +188,7 @@ try {
     app.child.kill();
     await sleep(2000);
   }
-  if (backup) writeFileSync(settingsFile, backup);
-  else rmSync(settingsFile, { force: true });
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
 
 const result = { details, checks, ok: Object.values(checks).every(Boolean) };

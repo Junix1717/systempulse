@@ -5,7 +5,9 @@
 //! - **Leer nunca falla:** si el archivo no existe se usan los valores por
 //!   defecto; si está corrupto se registra con `warn!` y también se usan los
 //!   valores por defecto, sin pánico. El archivo corrupto no se toca: el
-//!   siguiente guardado lo sustituye.
+//!   siguiente guardado lo sustituye. **Excepción:** la retención del historial
+//!   pasa entonces al máximo. Con la de por defecto se borrarían datos de quien
+//!   hubiera elegido conservarlos más tiempo.
 //! - **Validación al leer:** un intervalo fuera de 500 ms – 5 s (ADR 0006) se
 //!   ajusta al rango y se avisa. Los campos que faltan toman su valor por
 //!   defecto y los desconocidos se ignoran, para que un archivo de otra versión
@@ -25,6 +27,16 @@ use ts_rs::TS;
 
 use crate::engine::{DEFAULT_INTERVAL, MAX_INTERVAL, MIN_INTERVAL};
 use crate::error::ConfigError;
+use crate::store::{Retention, StoreOptions};
+
+/// Duraciones posibles de una ventana del historial. Todas dividen un minuto, para
+/// que cada ventana caiga entera en un solo agregado.
+pub const STORE_INTERVALS_MS: &[u64] = &[1000, 5000, 15_000, 30_000, 60_000];
+/// Retención de cada nivel (`docs/PHASE4.md` §8). Los mínimos garantizan que los
+/// rangos de 1 h a 7 días siempre tengan su nivel.
+pub const RAW_RETENTION_HOURS: &[u64] = &[24, 48, 168];
+pub const MINUTE_RETENTION_DAYS: &[u64] = &[7, 30, 90];
+pub const HOUR_RETENTION_DAYS: &[u64] = &[90, 365];
 
 /// Tema de la interfaz.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -71,6 +83,14 @@ pub struct Settings {
     pub theme: Theme,
     pub byte_units: ByteUnits,
     pub network_units: NetworkUnits,
+    /// Cada cuánto se guarda un punto del historial: 1, 5, 15, 30 o 60 s.
+    pub store_interval_ms: u64,
+    /// Cuánto se conservan los puntos: 24, 48 o 168 horas.
+    pub raw_retention_hours: u64,
+    /// Cuánto se conservan los resúmenes por minuto: 7, 30 o 90 días.
+    pub minute_retention_days: u64,
+    /// Cuánto se conservan los resúmenes por hora: 90 o 365 días.
+    pub hour_retention_days: u64,
 }
 
 impl Default for Settings {
@@ -80,6 +100,10 @@ impl Default for Settings {
             theme: Theme::default(),
             byte_units: ByteUnits::default(),
             network_units: NetworkUnits::default(),
+            store_interval_ms: 5000,
+            raw_retention_hours: 48,
+            minute_retention_days: 30,
+            hour_retention_days: 365,
         }
     }
 }
@@ -95,22 +119,85 @@ impl Settings {
         Duration::from_millis(self.sample_interval_ms)
     }
 
+    /// Los ajustes del historial, como los usa [`crate::store`].
+    #[must_use]
+    pub fn store_options(&self) -> StoreOptions {
+        const HOUR: u64 = 3600;
+        StoreOptions {
+            window: Duration::from_millis(self.store_interval_ms),
+            retention: Retention {
+                raw: Duration::from_secs(self.raw_retention_hours * HOUR),
+                minute: Duration::from_secs(self.minute_retention_days * 24 * HOUR),
+                hour: Duration::from_secs(self.hour_retention_days * 24 * HOUR),
+            },
+        }
+    }
+
+    /// Los valores por defecto para cuando no se sabe qué eligió el usuario: con la
+    /// retención máxima, para no borrar nada por error.
+    fn unknown() -> Self {
+        let longest = |allowed: &[u64], default| allowed.last().copied().unwrap_or(default);
+        let default = Self::default();
+        Self {
+            raw_retention_hours: longest(RAW_RETENTION_HOURS, default.raw_retention_hours),
+            minute_retention_days: longest(MINUTE_RETENTION_DAYS, default.minute_retention_days),
+            hour_retention_days: longest(HOUR_RETENTION_DAYS, default.hour_retention_days),
+            ..default
+        }
+    }
+
+    /// Los ajustes que solo admiten una lista de valores.
+    fn listed(&mut self) -> [(&'static str, &mut u64, &'static [u64]); 4] {
+        [
+            (
+                "storeIntervalMs",
+                &mut self.store_interval_ms,
+                STORE_INTERVALS_MS,
+            ),
+            (
+                "rawRetentionHours",
+                &mut self.raw_retention_hours,
+                RAW_RETENTION_HOURS,
+            ),
+            (
+                "minuteRetentionDays",
+                &mut self.minute_retention_days,
+                MINUTE_RETENTION_DAYS,
+            ),
+            (
+                "hourRetentionDays",
+                &mut self.hour_retention_days,
+                HOUR_RETENTION_DAYS,
+            ),
+        ]
+    }
+
     /// Comprueba que los valores estén en su rango (para los que llegan de la UI).
     ///
     /// # Errors
     ///
-    /// [`ConfigError::InvalidInterval`] si el intervalo está fuera de 500 ms – 5 s.
+    /// [`ConfigError::InvalidInterval`] si el intervalo está fuera de 500 ms – 5 s y
+    /// [`ConfigError::InvalidStorage`] si un ajuste del historial no está en su lista.
     pub fn validate(&self) -> Result<(), ConfigError> {
         let range = millis(MIN_INTERVAL)..=millis(MAX_INTERVAL);
-        if range.contains(&self.sample_interval_ms) {
-            Ok(())
-        } else {
-            Err(ConfigError::InvalidInterval {
+        if !range.contains(&self.sample_interval_ms) {
+            return Err(ConfigError::InvalidInterval {
                 ms: self.sample_interval_ms,
                 min: *range.start(),
                 max: *range.end(),
-            })
+            });
         }
+        let mut copy = *self;
+        for (field, value, allowed) in copy.listed() {
+            if !allowed.contains(value) {
+                return Err(ConfigError::InvalidStorage {
+                    field,
+                    value: *value,
+                    allowed,
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Ajusta los valores fuera de rango (para los que se leen del archivo).
@@ -127,6 +214,23 @@ impl Settings {
             );
             self.sample_interval_ms = clamped;
         }
+        for (field, value, allowed) in self.listed() {
+            // Hacia arriba: nunca se conserva menos de lo que pide el archivo, salvo
+            // que pida más que el máximo.
+            let used = allowed.iter().find(|&&option| option >= *value);
+            let Some(&used) = used.or(allowed.last()) else {
+                continue;
+            };
+            if used != *value {
+                warn!(
+                    field,
+                    read = *value,
+                    used,
+                    "valor no admitido en settings.json: se ajusta"
+                );
+                *value = used;
+            }
+        }
         self
     }
 }
@@ -139,15 +243,15 @@ pub fn load(path: &Path) -> Settings {
         Ok(text) => text,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Settings::default(),
         Err(err) => {
-            warn!(path = %path.display(), %err, "no se pudo leer settings.json: se usan los valores por defecto");
-            return Settings::default();
+            warn!(path = %path.display(), %err, "no se pudo leer settings.json: se usan los valores por defecto, con la retención máxima");
+            return Settings::unknown();
         }
     };
     match serde_json::from_str::<Settings>(&text) {
         Ok(settings) => settings.clamped(),
         Err(err) => {
-            warn!(path = %path.display(), %err, "settings.json no es válido: se usan los valores por defecto");
-            Settings::default()
+            warn!(path = %path.display(), %err, "settings.json no es válido: se usan los valores por defecto, con la retención máxima");
+            Settings::unknown()
         }
     }
 }
@@ -156,7 +260,7 @@ pub fn load(path: &Path) -> Settings {
 ///
 /// # Errors
 ///
-/// [`ConfigError::InvalidInterval`] si los valores no son válidos (no se
+/// Los de [`Settings::validate`] si los valores no son válidos (no se
 /// escribe nada) o [`ConfigError::Write`] si falla el disco.
 pub fn save(path: &Path, settings: &Settings) -> Result<(), ConfigError> {
     settings.validate()?;
@@ -233,6 +337,10 @@ mod tests {
             theme: Theme::Dark,
             byte_units: ByteUnits::Decimal,
             network_units: NetworkUnits::Bytes,
+            store_interval_ms: 60_000,
+            raw_retention_hours: 168,
+            minute_retention_days: 7,
+            hour_retention_days: 90,
         };
         save(&dir.file(), &settings).unwrap();
         assert_eq!(load(&dir.file()), settings);
@@ -267,7 +375,12 @@ mod tests {
         let dir = TempDir::new();
         for text in ["{ esto no es JSON", "[1, 2]", r#"{"theme": "morado"}"#, ""] {
             fs::write(dir.file(), text).unwrap();
-            assert_eq!(load(&dir.file()), Settings::default(), "con {text:?}");
+            let settings = load(&dir.file());
+            assert_eq!(settings, Settings::unknown(), "con {text:?}");
+            assert_eq!(settings.sample_interval(), DEFAULT_INTERVAL);
+            // No se sabe qué retención había: no se borra nada de más.
+            assert_eq!(settings.raw_retention_hours, 168);
+            assert_eq!(settings.minute_retention_days, 90);
             assert_eq!(fs::read_to_string(dir.file()).unwrap(), text);
         }
     }
@@ -279,6 +392,50 @@ mod tests {
         assert_eq!(load(&dir.file()).sample_interval(), MIN_INTERVAL);
         fs::write(dir.file(), r#"{"sampleIntervalMs": 60000}"#).unwrap();
         assert_eq!(load(&dir.file()).sample_interval(), MAX_INTERVAL);
+    }
+
+    #[test]
+    fn storage_values_out_of_the_list_never_keep_less_than_asked() {
+        let dir = TempDir::new();
+        fs::write(
+            dir.file(),
+            r#"{"storeIntervalMs": 7000, "rawRetentionHours": 1, "minuteRetentionDays": 31, "hourRetentionDays": 9999}"#,
+        )
+        .unwrap();
+        let read = load(&dir.file());
+        assert_eq!(read.store_interval_ms, 15_000);
+        assert_eq!(read.raw_retention_hours, 24);
+        assert_eq!(read.minute_retention_days, 90);
+        assert_eq!(read.hour_retention_days, 365);
+    }
+
+    #[test]
+    fn storage_values_out_of_the_list_are_not_saved() {
+        let dir = TempDir::new();
+        let settings = Settings {
+            raw_retention_hours: 1,
+            ..Settings::default()
+        };
+        let err = save(&dir.file(), &settings).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ConfigError::InvalidStorage {
+                    field: "rawRetentionHours",
+                    value: 1,
+                    ..
+                }
+            ),
+            "{err}"
+        );
+        assert!(!dir.file().exists());
+    }
+
+    #[test]
+    fn the_defaults_match_the_store() {
+        assert_eq!(Settings::default().store_options(), StoreOptions::default());
+        Settings::default().validate().unwrap();
+        Settings::unknown().validate().unwrap();
     }
 
     #[test]
@@ -318,7 +475,7 @@ mod tests {
         let json = serde_json::to_string(&Settings::default()).unwrap();
         assert_eq!(
             json,
-            r#"{"sampleIntervalMs":1000,"theme":"system","byteUnits":"binary","networkUnits":"bits"}"#
+            r#"{"sampleIntervalMs":1000,"theme":"system","byteUnits":"binary","networkUnits":"bits","storeIntervalMs":5000,"rawRetentionHours":48,"minuteRetentionDays":30,"hourRetentionDays":365}"#
         );
     }
 }

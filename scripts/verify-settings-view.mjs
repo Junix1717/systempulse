@@ -11,15 +11,15 @@
 //    muestras (60 s a 2 s) y las muestras cada ~2 s, con el mismo stream.
 // 3. Tras reiniciar, la app arranca con todo eso aplicado.
 //
-// Toca el settings.json real del usuario: lo copia al empezar y lo deja como
-// estaba al terminar (o lo borra si no existía). Se niega a empezar si ya hay
-// una instancia de la app abierta.
+// Usa una carpeta de datos temporal (SYSTEMPULSE_DATA_DIR): nunca toca los ajustes
+// del usuario. Se niega a empezar si ya hay una instancia de la app abierta.
 //
 // Uso: node scripts/verify-settings-view.mjs <exe> <puerto>
 //   (por ejemplo, target\debug\systempulse.exe 9333)
 // Sale con código 0 si todo es correcto. Ver docs/TESTING.md.
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -27,7 +27,8 @@ import { connect, sleep } from './cdp.mjs';
 
 const exe = resolve(process.argv[2] ?? 'target/debug/systempulse.exe');
 const port = process.argv[3] ?? '9333';
-const settingsFile = join(process.env.LOCALAPPDATA ?? '', 'SystemPulse', 'settings.json');
+const dataDir = mkdtempSync(join(tmpdir(), 'systempulse-verify-settings-view-'));
+const settingsFile = join(dataDir, 'settings.json');
 
 const powershell = async (script) =>
   (
@@ -45,6 +46,7 @@ async function launch() {
   const child = spawn(exe, [], {
     env: {
       ...process.env,
+      SYSTEMPULSE_DATA_DIR: dataDir,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     },
     stdio: 'ignore',
@@ -141,13 +143,11 @@ if ((await running()) > 0) {
   console.error('Hay una instancia de systempulse abierta: ciérrala antes de ejecutar el script.');
   process.exit(2);
 }
-const backup = existsSync(settingsFile) ? readFileSync(settingsFile) : null;
 const checks = {};
 const details = {};
 let app;
 try {
-  // Se parte de los valores por defecto, para que cada cambio se note.
-  rmSync(settingsFile, { force: true });
+  // La carpeta está vacía: se parte de los valores por defecto.
   app = await launch();
   const { cdp } = app;
   const total = (await invoke(cdp, 'get_recent')).value.at(-1).memory.totalBytes;
@@ -186,6 +186,10 @@ try {
       theme: 'dark',
       byteUnits: 'decimal',
       networkUnits: 'bytes',
+      storeIntervalMs: 5000,
+      rawRetentionHours: 48,
+      minuteRetentionDays: 30,
+      hourRetentionDays: 365,
     });
   checks.historyNote = (
     await cdp.evaluate(`document.querySelector('[data-testid="interval-note"]').textContent`)
@@ -227,8 +231,7 @@ try {
     app.child.kill();
     await sleep(2000);
   }
-  if (backup) writeFileSync(settingsFile, backup);
-  else rmSync(settingsFile, { force: true });
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
 
 const result = { details, checks, ok: Object.values(checks).every(Boolean) };

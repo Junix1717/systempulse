@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Ajustes del historial en Configuración: cada cuánto se guarda un punto (1, 5, 15, 30 o 60 s), cuánto se conserva cada nivel y cuánto ocupa en disco. Se aplican sin reiniciar, y reducir la retención pide confirmación porque borra datos. Comando `get_history_size` (tarea 4.7).
 - Vista Historial (`Ctrl+8`): CPU, memoria, disco y red de la última hora, 24 horas, 7 días o 30 días, con media, máximo y percentil 95; total o una unidad e interfaz concretas; zoom compartido por los cuatro gráficos (botones, o Ctrl y la rueda), y aviso si el historial no se está guardando. Comando `get_history_status` (tarea 4.6).
 - Consulta del historial de 1 hora, 24 horas, 7 días y 30 días: media y máximo de cada punto, estadísticas del tramo (media, máximo y percentil 95) y huecos visibles, en total o por unidad e interfaz. Comando `get_history`, ejemplo `history_probe` y script `verify-history.mjs`. La vista llega en la tarea siguiente (tarea 4.5).
 - El historial borra solo lo que supera su plazo (48 horas de detalle, 30 días por minuto y 365 días por hora) y devuelve el espacio al disco. Un reloj adelantado por error no borra datos válidos (tarea 4.4).

@@ -9,96 +9,112 @@
 
 <section class="sp-panel" aria-labelledby="settings-sampling">
   <h2 id="settings-sampling" class="sp-subtitle page__panel-title">Actualización</h2>
-  <fieldset class="choices" [disabled]="!store.loaded()">
-    <legend class="sp-label">Intervalo de muestreo</legend>
-    <div class="choices__options">
-      @for (choice of intervals(); track choice.value) {
-        <label class="choice">
-          <input
-            type="radio"
-            name="interval"
-            [checked]="choice.value === settings().sampleIntervalMs"
-            [attr.data-saved]="choice.value === settings().sampleIntervalMs"
-            [attr.data-testid]="'interval-' + choice.value"
-            (change)="choose({ sampleIntervalMs: choice.value }, $event)"
-          />
-          <span class="choice__label">{{ choice.label }}</span>
-          @if (choice.hint) {
-            <span class="choice__hint">{{ choice.hint }}</span>
-          }
-        </label>
-      }
-    </div>
+  <sp-choice-group
+    legend="Intervalo de muestreo"
+    name="interval"
+    [choices]="intervals()"
+    [value]="settings().sampleIntervalMs"
+    [disabled]="!store.loaded()"
+    (picked)="choose({ sampleIntervalMs: $event.value }, $event.control)"
+  >
     <p class="sp-caption choices__note" data-testid="interval-note">
       Cada cuánto se toman las muestras. Un intervalo más corto gasta algo más de CPU. Los gráficos
       guardan {{ history() }} de historial con este intervalo.
     </p>
-  </fieldset>
+  </sp-choice-group>
 </section>
 
 <section class="sp-panel" aria-labelledby="settings-appearance">
   <h2 id="settings-appearance" class="sp-subtitle page__panel-title">Apariencia</h2>
-  <fieldset class="choices" [disabled]="!store.loaded()">
-    <legend class="sp-label">Tema</legend>
-    <div class="choices__options">
-      @for (choice of themes; track choice.value) {
-        <label class="choice">
-          <input
-            type="radio"
-            name="theme"
-            [checked]="choice.value === settings().theme"
-            [attr.data-saved]="choice.value === settings().theme"
-            [attr.data-testid]="'theme-' + choice.value"
-            (change)="choose({ theme: choice.value }, $event)"
-          />
-          <span class="choice__label">{{ choice.label }}</span>
-          @if (choice.hint) {
-            <span class="choice__hint">{{ choice.hint }}</span>
-          }
-        </label>
-      }
-    </div>
-  </fieldset>
+  <sp-choice-group
+    legend="Tema"
+    name="theme"
+    [choices]="themes"
+    [value]="settings().theme"
+    [disabled]="!store.loaded()"
+    (picked)="choose({ theme: $event.value }, $event.control)"
+  />
 </section>
 
 <section class="sp-panel" aria-labelledby="settings-units">
   <h2 id="settings-units" class="sp-subtitle page__panel-title">Unidades</h2>
-  <fieldset class="choices" [disabled]="!store.loaded()">
-    <legend class="sp-label">Memoria y disco</legend>
-    <div class="choices__options">
-      @for (choice of byteUnits; track choice.value) {
-        <label class="choice">
-          <input
-            type="radio"
-            name="byte-units"
-            [checked]="choice.value === settings().byteUnits"
-            [attr.data-saved]="choice.value === settings().byteUnits"
-            [attr.data-testid]="'bytes-' + choice.value"
-            (change)="choose({ byteUnits: choice.value }, $event)"
-          />
-          <span class="choice__label">{{ choice.label }}</span>
-          <span class="choice__hint">{{ choice.hint }}</span>
-        </label>
+  <sp-choice-group
+    legend="Memoria y disco"
+    name="bytes"
+    [choices]="byteUnits"
+    [value]="settings().byteUnits"
+    [disabled]="!store.loaded()"
+    (picked)="choose({ byteUnits: $event.value }, $event.control)"
+  />
+  <sp-choice-group
+    legend="Red"
+    name="network"
+    [choices]="networkUnits"
+    [value]="settings().networkUnits"
+    [disabled]="!store.loaded()"
+    (picked)="choose({ networkUnits: $event.value }, $event.control)"
+  />
+</section>
+
+<section class="sp-panel" aria-labelledby="settings-storage">
+  <h2 id="settings-storage" class="sp-subtitle page__panel-title">Historial</h2>
+  <p class="storage__size">
+    Espacio en disco:
+    <strong class="sp-numeric" data-testid="history-size">{{ size() ?? '—' }}</strong>
+    @if (sizeError(); as error) {
+      <span class="sp-caption">({{ error }})</span>
+    }
+  </p>
+  <sp-choice-group
+    legend="Guardar un punto cada"
+    name="store-interval"
+    [choices]="storeIntervals"
+    [value]="settings().storeIntervalMs"
+    [disabled]="!store.loaded()"
+    (picked)="choose({ storeIntervalMs: $event.value }, $event.control)"
+  >
+    <p class="sp-caption choices__note">
+      Cada punto resume la media y el máximo de ese tiempo. Con un intervalo más corto se ve más
+      detalle en el rango de 1 hora y el historial ocupa más.
+    </p>
+  </sp-choice-group>
+  @for (level of retention; track level.field) {
+    <sp-choice-group
+      [legend]="level.legend"
+      [name]="level.name"
+      [choices]="level.choices"
+      [value]="settings()[level.field]"
+      [disabled]="!store.loaded()"
+      (picked)="chooseRetention(level, $event)"
+    >
+      @if (pending(); as pending) {
+        @if (pending.level === level) {
+          <div class="confirm" role="alertdialog" [attr.aria-labelledby]="level.name + '-warning'">
+            <p [id]="level.name + '-warning'" data-testid="retention-warning">
+              {{ level.warning(pending.label) }} No se puede deshacer.
+            </p>
+            <div class="sp-row">
+              <button
+                #cancel
+                type="button"
+                class="sp-button"
+                data-testid="retention-cancel"
+                (click)="cancelRetention()"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                class="sp-button"
+                data-testid="retention-confirm"
+                (click)="confirmRetention()"
+              >
+                Borrar y guardar
+              </button>
+            </div>
+          </div>
+        }
       }
-    </div>
-  </fieldset>
-  <fieldset class="choices" [disabled]="!store.loaded()">
-    <legend class="sp-label">Red</legend>
-    <div class="choices__options">
-      @for (choice of networkUnits; track choice.value) {
-        <label class="choice">
-          <input
-            type="radio"
-            name="network-units"
-            [checked]="choice.value === settings().networkUnits"
-            [attr.data-saved]="choice.value === settings().networkUnits"
-            [attr.data-testid]="'network-' + choice.value"
-            (change)="choose({ networkUnits: choice.value }, $event)"
-          />
-          <span class="choice__label">{{ choice.label }}</span>
-          <span class="choice__hint">{{ choice.hint }}</span>
-        </label>
-      }
-    </div>
-  </fieldset>
+    </sp-choice-group>
+  }
 </section>

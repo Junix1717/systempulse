@@ -12,13 +12,14 @@ pub fn get_settings(settings: State<'_, SettingsState>) -> Settings {
     settings.get()
 }
 
-/// Valida y guarda los ajustes y aplica el intervalo en caliente: el sampler
-/// lo usa desde el siguiente ciclo, sin reiniciarse. Devuelve los ajustes
+/// Valida y guarda los ajustes y aplica en caliente el intervalo y los del
+/// historial, desde la siguiente muestra. Reducir la retención borra datos: la vista
+/// pide antes confirmación. Devuelve los ajustes
 /// guardados.
 ///
 /// # Errors
 ///
-/// Si el intervalo está fuera de 500 ms – 5 s o no se pudo escribir el archivo.
+/// Si algún valor no está permitido o no se pudo escribir el archivo.
 /// En ese caso no cambia nada.
 #[tauri::command]
 pub fn update_settings(
@@ -26,8 +27,6 @@ pub fn update_settings(
     telemetry: State<'_, Telemetry>,
     settings: Settings,
 ) -> Result<Settings, String> {
-    state.update(settings, |new| {
-        telemetry.set_interval(new.sample_interval());
-    })?;
+    state.update(settings, |new| telemetry.apply(new))?;
     Ok(settings)
 }

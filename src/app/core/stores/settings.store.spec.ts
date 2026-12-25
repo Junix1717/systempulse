@@ -62,7 +62,13 @@ describe('SettingsStore', () => {
 
     expect(await store.update({ byteUnits: 'decimal', networkUnits: 'bytes' })).toBe(true);
     expect(backend.updates).toEqual([
-      { sampleIntervalMs: 2000, theme: 'dark', byteUnits: 'decimal', networkUnits: 'bytes' },
+      {
+        ...DEFAULT_SETTINGS,
+        sampleIntervalMs: 2000,
+        theme: 'dark',
+        byteUnits: 'decimal',
+        networkUnits: 'bytes',
+      },
     ]);
     expect(store.units()).toEqual({ bytes: 'decimal', network: 'bytes' });
     expect(store.format()).not.toBe(format);

@@ -50,6 +50,14 @@ pub enum ConfigError {
     #[error("el intervalo de {ms} ms está fuera del rango permitido ({min}–{max} ms)")]
     InvalidInterval { ms: u64, min: u64, max: u64 },
 
+    /// Un ajuste del historial no es una de las opciones permitidas.
+    #[error("{field} = {value} no es una opción válida ({allowed:?})")]
+    InvalidStorage {
+        field: &'static str,
+        value: u64,
+        allowed: &'static [u64],
+    },
+
     /// No se pudo escribir el archivo de ajustes.
     #[error("no se pudo guardar {path}: {source}")]
     Write {

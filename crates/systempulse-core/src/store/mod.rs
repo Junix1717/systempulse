@@ -1,13 +1,13 @@
 //! Historial de métricas en SQLite (Fase 4, ADR 0008).
 //!
 //! [`Store`] guarda en su propio hilo lo que publica el sampler (tarea 4.2): lo
-//! agrupa en ventanas de 5 s, escribe un lote cada 30 s y calcula los agregados de
+//! agrupa en ventanas (5 s por defecto), escribe un lote cada 30 s y calcula los agregados de
 //! 1 minuto y 1 hora (tarea 4.3). Cada hora borra lo que supera la [`Retention`]
 //! (tarea 4.4). Si el historial falla, la app sigue funcionando en tiempo real y
-//! [`Store::status`] dice por qué.
+//! [`Store::status`] dice por qué. La ventana y la retención se cambian en caliente con
+//! [`Store::configure`] (tarea 4.7).
 //!
-//! [`history`] lee un tramo con su propia conexión (tarea 4.5). La vista llega en la
-//! tarea siguiente (`docs/PHASE4.md` §8). El esquema se describe en `docs/DATABASE.md`.
+//! [`history`] lee un tramo con su propia conexión (tarea 4.5). El esquema se describe en `docs/DATABASE.md`.
 
 mod query;
 mod retention;
@@ -18,7 +18,9 @@ mod test_util;
 mod window;
 mod writer;
 
+use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -26,6 +28,7 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 use serde::Serialize;
+use tokio::sync::watch;
 use tracing::error;
 use ts_rs::TS;
 
@@ -64,17 +67,33 @@ impl Default for Retention {
     }
 }
 
+/// Lo que se puede cambiar con el historial en marcha (tarea 4.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreOptions {
+    /// Duración de cada ventana. Debe dividir un minuto.
+    pub window: Duration,
+    /// Cuánto se conserva.
+    pub retention: Retention,
+}
+
+impl Default for StoreOptions {
+    fn default() -> Self {
+        Self {
+            window: DEFAULT_WINDOW,
+            retention: Retention::default(),
+        }
+    }
+}
+
 /// Configuración del [`Store`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreConfig {
     /// Archivo de la base de datos.
     pub path: PathBuf,
-    /// Duración de cada ventana.
-    pub window: Duration,
     /// Tiempo entre lotes.
     pub batch: Duration,
-    /// Cuánto se conserva.
-    pub retention: Retention,
+    /// Valores iniciales de lo que se puede cambiar en marcha.
+    pub options: StoreOptions,
 }
 
 impl StoreConfig {
@@ -83,15 +102,14 @@ impl StoreConfig {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
-            window: DEFAULT_WINDOW,
             batch: DEFAULT_BATCH,
-            retention: Retention::default(),
+            options: StoreOptions::default(),
         }
     }
 
     /// Ventanas que caben en [`MAX_PENDING`].
     fn max_pending(&self) -> usize {
-        let windows = MAX_PENDING.as_millis() / self.window.as_millis().max(1);
+        let windows = MAX_PENDING.as_millis() / self.options.window.as_millis().max(1);
         usize::try_from(windows).unwrap_or(usize::MAX).max(1)
     }
 }
@@ -139,6 +157,7 @@ pub struct StoreStatus {
 #[derive(Debug)]
 pub struct Store {
     status: Arc<SharedStatus>,
+    options: watch::Sender<StoreOptions>,
     thread: JoinHandle<()>,
 }
 
@@ -151,14 +170,31 @@ impl Store {
     /// [`StoreError::Thread`] si no se puede crear el hilo.
     pub fn spawn(sampler: &Sampler, config: StoreConfig) -> Result<Self, StoreError> {
         let status = Arc::new(SharedStatus::default());
+        let (options, changes) = watch::channel(config.options);
         let writer = Writer::new(config, Arc::clone(&status));
         let snapshots = sampler.subscribe();
         let ring = sampler.recent_handle();
         let thread = thread::Builder::new()
             .name("systempulse-store".to_owned())
-            .spawn(move || writer::run(snapshots, || ring.to_vec(), writer))
+            .spawn(move || writer::run(snapshots, || ring.to_vec(), changes, writer))
             .map_err(StoreError::Thread)?;
-        Ok(Self { status, thread })
+        Ok(Self {
+            status,
+            options,
+            thread,
+        })
+    }
+
+    /// Cambia la ventana y la retención sin reiniciar el hilo. Se aplican con la
+    /// siguiente muestra. **Reducir la retención borra** lo que deje de caber.
+    ///
+    /// Devuelve `false` si ya eran esas.
+    pub fn configure(&self, options: StoreOptions) -> bool {
+        self.options.send_if_modified(|current| {
+            let changed = *current != options;
+            *current = options;
+            changed
+        })
     }
 
     #[must_use]
@@ -175,6 +211,24 @@ impl Store {
         }
         self.status.lock().clone()
     }
+}
+
+/// Lo que ocupa en disco la base de `path`, con su WAL. Si aún no existe, 0.
+///
+/// # Errors
+///
+/// El error de Windows si no se puede leer el tamaño.
+pub fn disk_usage(path: &Path) -> io::Result<u64> {
+    let mut wal = OsString::from(path);
+    wal.push("-wal");
+    [path, Path::new(&wal)]
+        .into_iter()
+        .map(|file| match fs::metadata(file) {
+            Ok(metadata) => Ok(metadata.len()),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(0),
+            Err(err) => Err(err),
+        })
+        .sum()
 }
 
 /// Cuánto espera una operación si otra conexión tiene la base bloqueada.
@@ -231,6 +285,16 @@ mod tests {
         connection
             .pragma_query_value(None, name, |row| row.get(0))
             .unwrap()
+    }
+
+    #[test]
+    fn disk_usage_adds_the_database_and_its_wal() {
+        let dir = TempDir::new();
+        assert_eq!(disk_usage(&dir.db()).unwrap(), 0, "aún no existe");
+        fs::write(dir.db(), [0; 100]).unwrap();
+        fs::write(dir.0.join("systempulse.db-wal"), [0; 23]).unwrap();
+        fs::write(dir.0.join("systempulse.lock"), [0; 5]).unwrap();
+        assert_eq!(disk_usage(&dir.db()).unwrap(), 123);
     }
 
     fn insert_sample(connection: &Connection, ts: i64) {
