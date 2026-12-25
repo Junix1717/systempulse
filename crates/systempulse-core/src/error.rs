@@ -59,6 +59,39 @@ pub enum ConfigError {
     },
 }
 
+/// Error del almacenamiento del historial ([`crate::store`]).
+///
+/// Ninguno impide usar la app: sin historial, el tiempo real sigue funcionando.
+#[derive(Debug, Error)]
+pub enum StoreError {
+    /// No se pudo crear la carpeta de la base de datos.
+    #[error("no se pudo crear la carpeta {path}: {source}")]
+    CreateDir {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// La base la creó una versión más nueva de la app. No se modifica.
+    #[error(
+        "la base de datos tiene la versión de esquema {found} y esta app solo conoce hasta la {supported}"
+    )]
+    UnsupportedVersion { found: i64, supported: i64 },
+
+    /// Falló una migración. Sus cambios se deshicieron: la base sigue en la
+    /// versión anterior.
+    #[error("no se pudo migrar la base de datos a la versión {version}: {source}")]
+    Migration {
+        version: i64,
+        #[source]
+        source: rusqlite::Error,
+    },
+
+    /// Cualquier otro error de SQLite.
+    #[error("error de SQLite: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

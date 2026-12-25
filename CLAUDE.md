@@ -12,7 +12,7 @@ SystemPulse es una app de escritorio para monitorear, analizar y diagnosticar lo
 
 _Actualizado: 2026-12-24._
 
-**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; cierre con pruebas manuales en el PR #17, `889467e`). **Fase 3 terminada** (12 de 12 tareas, PRs #18–#31; estabilidad y pruebas intermitentes en el PR #32, `cf43fee`). **Fase 4: plan aprobado por el usuario el 2026-12-24** en [docs/PHASE4.md](docs/PHASE4.md), con D14–D17 en [ADR 0008](docs/adr/0008-persistencia-fase-4.md); 0 de 8 tareas, la siguiente es la 4.1. Plan de la Fase 3 aprobado por el usuario el 2026-12-14 en [docs/PHASE3.md](docs/PHASE3.md) (tareas, arquitectura del frontend, diseño, tiempo real, criterios de aceptación, pruebas y riesgos), con las decisiones D7, D8, D9 y D13 en [ADR 0007](docs/adr/0007-interfaz-fase-3.md). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Fase 1 terminada** (10 de 10 tareas, PRs #1–#6). **Fase 2 terminada** (10 de 10 tareas, PRs #7–#16; cierre con pruebas manuales en el PR #17, `889467e`). **Fase 3 terminada** (12 de 12 tareas, PRs #18–#31; estabilidad y pruebas intermitentes en el PR #32, `cf43fee`). **Fase 4: plan aprobado por el usuario el 2026-12-24** en [docs/PHASE4.md](docs/PHASE4.md), con D14–D17 en [ADR 0008](docs/adr/0008-persistencia-fase-4.md) (PR #33, `30a1745`); 1 de 8 tareas: la 4.1 está hecha en la rama `feat/store-schema` (PR pendiente) y la siguiente es la 4.2. Plan de la Fase 3 aprobado por el usuario el 2026-12-14 en [docs/PHASE3.md](docs/PHASE3.md) (tareas, arquitectura del frontend, diseño, tiempo real, criterios de aceptación, pruebas y riesgos), con las decisiones D7, D8, D9 y D13 en [ADR 0007](docs/adr/0007-interfaz-fase-3.md). Detalle por tarea, con commits y PRs, en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Fase 3 — Tarea (en orden de ejecución) | Estado | Dónde |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ Además: cuestionar las propuestas del usuario cuando haya alternativas técnica
 - Nivel crudo: media **y máximo** de cada ventana de 5 s. Sin historial de procesos ni de cada núcleo en el MVP (D14, ADR 0008).
 - Migraciones con un migrador propio sobre `user_version`, una transacción por versión, aplicadas al arrancar (D15: `rusqlite_migration` 2.9 exige `rusqlite` 0.43).
 - `get_history` elige nivel por rango (1 h crudo, 24 h y 7 d minuto, 30 d hora), agrupa en Rust y limita a 2.000 puntos por serie.
-- Esquema borrador en PHASE0 §9; el definitivo vive en `docs/DATABASE.md`.
+- **Esquema (4.1, `systempulse_core::store`):** `store::open(path)` configura y migra; SQL en `store/migrations/000N_*.sql`. **Una migración publicada no se edita nunca:** se añade otra. `auto_vacuum` va antes que WAL (después no tiene efecto) y la versión se comprueba antes de escribir nada. Tablas `STRICT`; `NULL` = sin dato. Referencia: `docs/DATABASE.md`.
 
 ### Frontend
 
@@ -290,7 +290,7 @@ Aprobado el 2026-12-12 ([ADR 0004](docs/adr/0004-licencia-y-repo-publico.md)):
 
 `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DATABASE.md`, `docs/TESTING.md`, `docs/adr/`.
 
-Todos existen desde la tarea 1.9. `docs/DATABASE.md` es un diseño provisional: el esquema definitivo se escribe en la tarea 4.1. `docs/REQUIREMENTS.md` define cada métrica como **propuesta**: cada tarea de recolector (2.3–2.7) la confirma con su fuente real y el resultado de la comparación con el Administrador de tareas. `CHANGELOG.md` sigue Keep a Changelog: cada PR con cambios visibles añade una línea en «Sin publicar».
+Todos existen desde la tarea 1.9. `docs/DATABASE.md` describe el esquema real desde la tarea 4.1: se actualiza con cada migración. `docs/REQUIREMENTS.md` define cada métrica como **propuesta**: cada tarea de recolector (2.3–2.7) la confirma con su fuente real y el resultado de la comparación con el Administrador de tareas. `CHANGELOG.md` sigue Keep a Changelog: cada PR con cambios visibles añade una línea en «Sin publicar».
 
 `docs/ARCHITECTURE.md` y `docs/TESTING.md` se actualizan cuando cambia lo implementado o se añaden pruebas.
 

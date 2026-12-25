@@ -1,7 +1,7 @@
 //! Núcleo de SystemPulse.
 //!
-//! Contendrá los modelos de dominio, los recolectores de métricas, el motor de
-//! muestreo, el almacenamiento en SQLite y, más adelante, el análisis.
+//! Contiene los modelos de dominio, los recolectores de métricas, el motor de
+//! muestreo, los ajustes, el almacenamiento en SQLite y, más adelante, el análisis.
 //! No depende de Tauri (ADR 0001): la app de escritorio lo usa como una librería más.
 //!
 //! Los módulos se añaden cuando cada uno tiene contenido real.
@@ -12,6 +12,7 @@ pub mod engine;
 pub mod error;
 pub mod model;
 pub mod paths;
+pub mod store;
 
 /// Versión del núcleo, tomada de `Cargo.toml` en tiempo de compilación.
 ///
