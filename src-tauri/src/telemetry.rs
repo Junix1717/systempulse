@@ -1,4 +1,5 @@
-//! Estado de la telemetría: el sampler y los streams hacia la ventana (tarea 3.11).
+//! Estado de la telemetría: el sampler, los streams hacia la ventana (tarea 3.11)
+//! y el historial (tarea 4.2).
 //!
 //! Solo une piezas del núcleo con Tauri: la lógica de los streams vive en
 //! `systempulse_core::engine::stream` (ADR 0001).
@@ -10,12 +11,15 @@ use systempulse_core::engine::{
     Sampler, SamplerConfig, SinkClosed, SnapshotSink, StreamHub, SystemSource,
 };
 use systempulse_core::model::{Snapshot, StaticInfo};
+use systempulse_core::store::{Store, StoreConfig};
 use tauri::ipc::Channel;
 
-/// El sampler y su repartidor de streams, mientras la app está en marcha.
+/// El sampler y quienes leen de él, mientras la app está en marcha.
 pub struct Running {
     pub sampler: Sampler,
     pub hub: StreamHub,
+    /// `None` si el historial no pudo arrancar: el tiempo real funciona igual.
+    store: Option<Store>,
 }
 
 /// Estado que Tauri inyecta en los comandos (`State<Telemetry>`).
@@ -43,7 +47,12 @@ impl Telemetry {
         let running = Sampler::spawn(config, SystemSource::new)
             .and_then(|sampler| {
                 let hub = StreamHub::spawn(&sampler)?;
-                Ok(Running { sampler, hub })
+                let store = start_store(&sampler);
+                Ok(Running {
+                    sampler,
+                    hub,
+                    store,
+                })
             })
             .inspect_err(|err| tracing::error!(%err, "no se pudo arrancar el sampler"))
             .ok();
@@ -87,15 +96,21 @@ impl Telemetry {
     /// Pausa el envío a la ventana mientras está minimizada (tarea 3.8) y lo
     /// reanuda al volver. Los streams siguen abiertos y el sampler, muestreando.
     pub fn set_paused(&self, paused: bool) {
-        if let Some(Running { sampler, hub }) = self.lock().as_ref() {
+        if let Some(Running { sampler, hub, .. }) = self.lock().as_ref() {
             hub.set_paused(sampler, paused);
         }
     }
 
-    /// Apagado ordenado: cierra los streams, detiene el sampler y espera al
-    /// hilo de reparto. Llamarlo dos veces no hace nada.
+    /// Apagado ordenado: cierra los streams, detiene el sampler y espera a los
+    /// hilos que leen de él; el del historial guarda antes lo pendiente.
+    /// Llamarlo dos veces no hace nada.
     pub fn shutdown(&self) {
-        let Some(Running { sampler, hub }) = self.lock().take() else {
+        let Some(Running {
+            sampler,
+            hub,
+            store,
+        }) = self.lock().take()
+        else {
             return;
         };
         let streams = hub.close_all();
@@ -103,6 +118,9 @@ impl Telemetry {
         let stats = sampler.stats();
         sampler.shutdown();
         hub.join();
+        if let Some(store) = store {
+            store.join();
+        }
         tracing::info!(
             streams,
             sent,
@@ -116,6 +134,17 @@ impl Telemetry {
     fn lock(&self) -> MutexGuard<'_, Option<Running>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Arranca el historial. Si no se puede, lo registra y la app sigue sin él.
+fn start_store(sampler: &Sampler) -> Option<Store> {
+    let Some(path) = systempulse_core::paths::database_file() else {
+        tracing::warn!("sin LOCALAPPDATA: el historial no se guardará");
+        return None;
+    };
+    Store::spawn(sampler, StoreConfig::new(path))
+        .inspect_err(|err| tracing::error!(%err, "no se pudo arrancar el historial"))
+        .ok()
 }
 
 /// Un `tauri::ipc::Channel` como destino de un stream del núcleo.

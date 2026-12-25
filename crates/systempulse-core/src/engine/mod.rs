@@ -33,7 +33,7 @@ mod stream;
 use std::time::Duration;
 
 pub use crate::collect::{Topic, Topics};
-pub use sampler::{Sampler, SamplerStats, TopicSubscription};
+pub use sampler::{RecentSnapshots, Sampler, SamplerStats, TopicSubscription};
 #[cfg(windows)]
 pub use source::SystemSource;
 pub use stream::{SinkClosed, SnapshotSink, StreamHub, StreamId};

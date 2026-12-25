@@ -1,18 +1,143 @@
 //! Historial de métricas en SQLite (Fase 4, ADR 0008).
 //!
-//! De momento solo abre la base y deja su esquema al día (tarea 4.1). El hilo
-//! escritor, los agregados y las consultas llegan en las tareas siguientes
+//! [`Store`] guarda en su propio hilo lo que publica el sampler (tarea 4.2): lo
+//! agrupa en ventanas de 5 s y escribe un lote cada 30 s. Si el historial falla,
+//! la app sigue funcionando en tiempo real y [`Store::status`] dice por qué.
+//!
+//! Los agregados, la retención y las consultas llegan en las tareas siguientes
 //! (`docs/PHASE4.md` §8). El esquema se describe en `docs/DATABASE.md`.
 
 mod schema;
+#[cfg(test)]
+mod test_util;
+mod window;
+mod writer;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use rusqlite::Connection;
+use tracing::error;
 
+use crate::engine::Sampler;
 use crate::error::StoreError;
+use writer::{SharedStatus, Writer};
+
+/// Duración de una ventana del nivel crudo por defecto (ADR 0006).
+pub const DEFAULT_WINDOW: Duration = Duration::from_secs(5);
+/// Cada cuánto se escribe un lote por defecto (`docs/PHASE4.md` §3).
+pub const DEFAULT_BATCH: Duration = Duration::from_secs(30);
+/// Cuánto se conserva en memoria lo que no se puede guardar.
+const MAX_PENDING: Duration = Duration::from_secs(3600);
+
+/// Configuración del [`Store`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreConfig {
+    /// Archivo de la base de datos.
+    pub path: PathBuf,
+    /// Duración de cada ventana.
+    pub window: Duration,
+    /// Tiempo entre lotes.
+    pub batch: Duration,
+}
+
+impl StoreConfig {
+    /// Los valores por defecto sobre la base de `path`.
+    #[must_use]
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            window: DEFAULT_WINDOW,
+            batch: DEFAULT_BATCH,
+        }
+    }
+
+    /// Ventanas que caben en [`MAX_PENDING`].
+    fn max_pending(&self) -> usize {
+        let windows = MAX_PENDING.as_millis() / self.window.as_millis().max(1);
+        usize::try_from(windows).unwrap_or(usize::MAX).max(1)
+    }
+}
+
+/// Qué está haciendo el historial.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum StoreState {
+    /// Aún no ha abierto la base.
+    #[default]
+    Starting,
+    /// Guardando con normalidad.
+    Recording,
+    /// Otra instancia de la app ya lo guarda. Si se cierra, esta toma el relevo.
+    OtherInstance,
+    /// El último intento falló. Los datos esperan en memoria y se reintenta.
+    Failing { reason: String },
+    /// No se guardará nada en esta sesión.
+    Disabled { reason: String },
+}
+
+/// Estado y contadores del historial. Nada se pierde sin quedar aquí.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StoreStatus {
+    pub state: StoreState,
+    /// Ventanas guardadas en esta sesión.
+    pub saved_windows: u64,
+    /// Ventanas descartadas porque ya había otra a la misma hora.
+    pub conflicts: u64,
+    /// Ventanas perdidas por no poder guardarlas a tiempo.
+    pub lost_windows: u64,
+    /// Snapshots perdidos por un retraso mayor que el *ring buffer*.
+    pub lost_samples: u64,
+    /// Dónde quedó la base anterior, si estaba dañada y se sustituyó.
+    pub corrupt_copy: Option<PathBuf>,
+}
+
+/// El historial en marcha: un hilo dueño de la base de datos.
+///
+/// Termina solo cuando se apaga el [`Sampler`], porque se cierra el canal del que
+/// lee. Orden de apagado: [`Sampler::shutdown`] y después [`Store::join`].
+#[derive(Debug)]
+pub struct Store {
+    status: Arc<SharedStatus>,
+    thread: JoinHandle<()>,
+}
+
+impl Store {
+    /// Arranca el hilo. La base se abre dentro de él, así que esta función no
+    /// espera al disco; un problema al abrirla se ve en [`Store::status`].
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Thread`] si no se puede crear el hilo.
+    pub fn spawn(sampler: &Sampler, config: StoreConfig) -> Result<Self, StoreError> {
+        let status = Arc::new(SharedStatus::default());
+        let writer = Writer::new(config, Arc::clone(&status));
+        let snapshots = sampler.subscribe();
+        let ring = sampler.recent_handle();
+        let thread = thread::Builder::new()
+            .name("systempulse-store".to_owned())
+            .spawn(move || writer::run(snapshots, || ring.to_vec(), writer))
+            .map_err(StoreError::Thread)?;
+        Ok(Self { status, thread })
+    }
+
+    #[must_use]
+    pub fn status(&self) -> StoreStatus {
+        self.status.lock().clone()
+    }
+
+    /// Espera a que el hilo guarde lo pendiente y devuelve el estado final.
+    ///
+    /// Hay que apagar antes el sampler: si no, esperaría para siempre.
+    pub fn join(self) -> StoreStatus {
+        if self.thread.join().is_err() {
+            error!("el hilo del historial terminó con un pánico");
+        }
+        self.status.lock().clone()
+    }
+}
 
 /// Cuánto espera una operación si otra conexión tiene la base bloqueada.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -61,39 +186,8 @@ fn configure(connection: &Connection) -> Result<(), StoreError> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
+    use super::test_util::TempDir;
     use super::*;
-
-    /// Carpeta temporal propia de cada prueba; se borra al soltarla.
-    ///
-    /// Estas pruebas usan archivos y no `:memory:`: WAL, los bloqueos y reabrir
-    /// la base no existen en memoria.
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            static NEXT: AtomicU32 = AtomicU32::new(0);
-            let dir = std::env::temp_dir().join(format!(
-                "systempulse-store-test-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-
-        fn db(&self) -> PathBuf {
-            self.0.join("systempulse.db")
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
 
     fn pragma<T: rusqlite::types::FromSql>(connection: &Connection, name: &str) -> T {
         connection

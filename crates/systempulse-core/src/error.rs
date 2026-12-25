@@ -72,6 +72,22 @@ pub enum StoreError {
         source: std::io::Error,
     },
 
+    /// No se pudo crear el hilo del historial.
+    #[error("no se pudo crear el hilo del historial: {0}")]
+    Thread(#[source] std::io::Error),
+
+    /// Falló una operación sobre un archivo del historial.
+    #[error("no se pudo usar el archivo {path}: {source}")]
+    File {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// Otra instancia de la app ya guarda el historial.
+    #[error("otra instancia de SystemPulse ya guarda el historial")]
+    InUse,
+
     /// La base la creó una versión más nueva de la app. No se modifica.
     #[error(
         "la base de datos tiene la versión de esquema {found} y esta app solo conoce hasta la {supported}"
