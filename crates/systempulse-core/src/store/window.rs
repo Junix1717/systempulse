@@ -183,6 +183,8 @@ fn find_or_insert<T>(
 #[derive(Debug)]
 pub(super) struct WindowBuilder {
     width_ms: u64,
+    /// Duración pedida que aún no se puede usar.
+    next_width_ms: Option<u64>,
     open: Option<Window>,
 }
 
@@ -191,7 +193,28 @@ impl WindowBuilder {
     pub fn new(width_ms: u64) -> Self {
         Self {
             width_ms: width_ms.max(1),
+            next_width_ms: None,
             open: None,
+        }
+    }
+
+    /// Cambia la duración de las ventanas siguientes.
+    ///
+    /// Al alargarla se espera al próximo límite de la nueva: a mitad de un minuto,
+    /// una ventana de 60 s empezaría a la misma hora que una corta ya guardada, y se
+    /// descartaría entera por repetida.
+    pub fn set_width(&mut self, width_ms: u64) {
+        self.next_width_ms = Some(width_ms.max(1));
+    }
+
+    fn adopt_width(&mut self, ts_ms: u64) {
+        let Some(next) = self.next_width_ms else {
+            return;
+        };
+        let start = ts_ms - ts_ms % next;
+        if self.open.as_ref().is_none_or(|open| start >= open.ts) {
+            self.width_ms = next;
+            self.next_width_ms = None;
         }
     }
 
@@ -200,6 +223,7 @@ impl WindowBuilder {
     /// Una ventana sin muestras (app en pausa, equipo suspendido) no existe: el
     /// hueco se queda como hueco.
     pub fn push(&mut self, snapshot: &Snapshot) -> Option<Window> {
+        self.adopt_width(snapshot.ts_ms);
         let start = snapshot.ts_ms - snapshot.ts_ms % self.width_ms;
         if let Some(open) = &mut self.open {
             // Windows ajusta el reloj unos milisegundos de vez en cuando. Si eso
@@ -258,6 +282,31 @@ mod tests {
         let done = windows(5_000, &samples);
         let summary: Vec<_> = done.iter().map(|w| (w.ts, w.system.n)).collect();
         assert_eq!(summary, [(10_000, 2), (15_000, 2)]);
+    }
+
+    /// Cambiar la duración no pierde muestras ni repite una hora de inicio.
+    #[test]
+    fn the_width_changes_without_losing_samples() {
+        let mut builder = WindowBuilder::new(5_000);
+        let mut done = Vec::new();
+        for second in 0..200 {
+            match second {
+                23 => builder.set_width(60_000),
+                143 => builder.set_width(5_000),
+                _ => {}
+            }
+            done.extend(builder.push(&snapshot(second * 1000, Some(1.0))));
+        }
+        done.extend(builder.finish());
+        let summary: Vec<_> = done
+            .iter()
+            .map(|w| (w.ts / 1000, w.system.n))
+            .filter(|(_, n)| *n != 5)
+            .collect();
+        // 5 s hasta el minuto siguiente; 60 s; y de vuelta en el segundo 143.
+        assert_eq!(summary, [(60, 60), (120, 23), (140, 2)]);
+        assert!(done.windows(2).all(|w| w[0].ts < w[1].ts));
+        assert_eq!(done.iter().map(|w| w.system.n).sum::<u32>(), 200);
     }
 
     #[test]

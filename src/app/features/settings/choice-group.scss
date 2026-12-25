@@ -1,0 +1,68 @@
+:host {
+  display: block;
+}
+
+.choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: var(--sp-space-2);
+    padding: 0;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.choices__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--sp-space-2);
+}
+
+// Cada opción es una tarjeta con el botón de opción nativo dentro: así se
+// conserva el teclado (flechas dentro del grupo) y el lector de pantalla.
+.choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--sp-space-2);
+  align-items: center;
+  padding: var(--sp-space-2) var(--sp-space-3);
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-sm);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sp-surface-hover);
+  }
+
+  &:has(input:checked) {
+    background: var(--sp-surface-selected);
+    border-color: var(--sp-accent);
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--sp-focus);
+    outline-offset: 2px;
+  }
+
+  input {
+    margin: 0;
+    accent-color: var(--sp-accent);
+  }
+}
+
+.choice__label {
+  font-weight: var(--sp-weight-semibold);
+}
+
+.choice__hint {
+  grid-column: 2;
+  color: var(--sp-muted);
+  font-size: var(--sp-text-sm);
+}

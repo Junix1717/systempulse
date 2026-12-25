@@ -57,6 +57,11 @@ export class TelemetryService {
     return invoke<StoreStatus>('get_history_status');
   }
 
+  /** Bytes que ocupa el historial en disco. */
+  getHistorySize(): Promise<number> {
+    return invoke<number>('get_history_size');
+  }
+
   /** Abre un stream: `onSnapshot` recibe un snapshot por ciclo (push, sin polling). */
   openStream(topics: Topic[], onSnapshot: (snapshot: Snapshot) => void): TelemetryStream {
     let closing: Promise<void> | null = null;

@@ -1,8 +1,8 @@
 # Almacenamiento de SystemPulse
 
-_Última actualización: 2026-12-25 (tarea 4.6)._
+_Última actualización: 2026-12-25 (tarea 4.7)._
 
-> **Estado:** la app guarda los tres niveles y borra lo que supera su plazo (tareas 4.1 a 4.4, `systempulse_core::store`), y la vista Historial los muestra con `get_history` (4.5 y 4.6). Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
+> **Estado:** la app guarda los tres niveles y borra lo que supera su plazo (tareas 4.1 a 4.4, `systempulse_core::store`), y la vista Historial los muestra con `get_history` (4.5 y 4.6). El intervalo y la retención se eligen en Configuración (4.7). Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
 
 ## Principios
 
@@ -78,7 +78,7 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 - **Si el hilo se retrasa** más de lo que cabe en el canal (16 snapshots), recupera del *ring buffer* sin duplicar.
 - **Una sola instancia escribe:** toma el bloqueo de Windows sobre `systempulse.lock`, un archivo vacío que se queda en la carpeta. La otra reintenta en cada lote y toma el relevo si la primera se cierra.
 - **Base dañada:** se renombra a `systempulse.db.corrupt-<fecha UTC>` (con su `-wal` y `-shm`) y se crea otra. Una vez por sesión como máximo. Nunca se borra.
-- **Hora repetida:** si ya hay una fila para esa ventana (el reloj retrocedió, o la app se reabrió en los mismos 5 s), se conserva la anterior y se cuenta el conflicto. Los ajustes del reloj de menos de una ventana no la parten.
+- **Hora repetida:** si ya hay una fila para esa ventana (el reloj retrocedió, o la app se reabrió dentro de la misma ventana; con ventanas de 60 s, reabrirla puede costar hasta un minuto), se conserva la anterior y se cuenta el conflicto. Los ajustes del reloj de menos de una ventana no la parten.
 - `Store::status()` da el estado (`StoreState`) y los contadores. `get_history_status` los envía a la vista Historial, que avisa si no se está guardando, si se perdió algo o si la base se sustituyó.
 
 **Limitación con muestreo de 5 s:** cada ventana recibe una sola muestra. Si cae justo en el límite entre dos, unos milisegundos de variación pueden dejar una ventana con dos muestras y la siguiente vacía. La consulta lo tiene en cuenta (ver «Lectura»).
@@ -112,7 +112,7 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 
 - **Nunca borra algo sin agregar:** el corte de cada nivel no pasa del `until_ts` del siguiente, y baja al minuto o a la hora completa para no dejar intervalos a medias.
 - **Por tramos:** 6 h de ventanas, 3 días de minutos o 90 días de horas por transacción, con un límite de 200 ms por lote. Si no termina, sigue en el lote siguiente.
-- **Plazos:** `StoreConfig::retention` (`Retention`). Serán configurables en la 4.7.
+- **Plazos:** `StoreOptions::retention` (`Retention`), configurables (ver «Ajustes»).
 - **Vacuum incremental:** después de borrar, solo si sobra más de 1 MB libre en el archivo. Por debajo de eso, las escrituras siguientes reutilizan el espacio, y devolverlo solo gastaría disco. El archivo encoge cuando SQLite vuelca el WAL.
 - `disks` e `interfaces` no se limpian: son pocas filas y muy pequeñas.
 
@@ -120,7 +120,26 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 
 **Limitaciones:** si el reloj sigue mal más de un día con la app en marcha, se borra lo que esa hora diga. Las filas fechadas en el futuro se quedan hasta que les llegue su plazo.
 
+## Ajustes (tarea 4.7)
+
+`Store::configure(StoreOptions)` cambia la ventana y la retención sin reiniciar el hilo: viajan por un `watch` y se miran con cada muestra.
+
+| Ajuste (`settings.json`) | Opciones (por defecto, en negrita) |
+| --- | --- |
+| `storeIntervalMs` | 1, **5**, 15, 30 o 60 s |
+| `rawRetentionHours` | 24, **48** o 168 h |
+| `minuteRetentionDays` | 7, **30** o 90 días |
+| `hourRetentionDays` | 90 o **365** días |
+
+- **Reducir la retención borra al momento**, no en la limpieza de la hora siguiente. La confirmación la pide la vista; el comando `update_settings` aplica lo que recibe.
+- **Alargar la ventana espera al próximo límite de la nueva.** Al pasar de 5 a 60 s a mitad de un minuto, la ventana de 60 s empezaría a la misma hora que una de 5 s ya guardada, y se descartaría por repetida.
+- **Valores fuera de la lista** en el archivo: se usa la opción siguiente hacia arriba, para no conservar menos de lo pedido (salvo que se pida más que el máximo).
+- **`settings.json` dañado:** retención máxima, no la de por defecto. No se sabe qué había elegido el usuario, y conservar de más tiene arreglo.
+- **Tamaño:** `store::disk_usage` suma la base y su WAL. Con la app abierta incluye el WAL, que no encoge hasta cerrarla: en la prueba, 18,0 MB antes de reducir la retención, 13,5 después y 7,2 al cerrar.
+
 ## Lectura (tarea 4.5)
+
+**Ventanas de distinta duración** (4.7): si se cambió el intervalo en la última hora, el gráfico de 1 h usa el paso más largo de los guardados. Con el corto, cada fila de 60 s dejaría 11 huecos falsos. La duración no se guarda; se deduce de tres filas seguidas con la misma separación, así que con solo una o dos ventanas largas aún se vería un hueco falso.
 
 `store/query.rs`. El comando `get_history(range, disk, network)` la llama dentro de `spawn_blocking`. `disk` y `network` son el `id` de una unidad o una interfaz (cada respuesta trae la lista de las que tienen datos) o `null` para el total.
 

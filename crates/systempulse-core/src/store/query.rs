@@ -25,6 +25,9 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 /// Paso más fino del rango de 1 h: 720 puntos.
 const MIN_RAW_STEP_MS: i64 = 5_000;
 
+/// Duraciones de ventana mayores que ese paso (`config::STORE_INTERVALS_MS`).
+const LONG_WINDOWS_MS: [i64; 3] = [15_000, 30_000, 60_000];
+
 /// Cuánto se lee como máximo por adelantado (ver [`read_ahead`]).
 const READ_AHEAD_BYTES: u64 = 128 * 1024 * 1024;
 
@@ -87,7 +90,8 @@ fn suffix(level: HistoryLevel) -> &'static str {
 
 /// Lee el historial de la base de `path`.
 ///
-/// `window` es la duración de las ventanas crudas y `now_ms`, la hora actual. Si la
+/// `window` es la duración actual de las ventanas crudas (las guardadas pueden tener
+/// otra, si se cambió en la última hora) y `now_ms`, la hora actual. Si la
 /// base aún no existe o está sin crear del todo, el resultado sale vacío: todo son
 /// huecos.
 ///
@@ -125,7 +129,37 @@ pub fn history(
     // Una sola transacción: todas las lecturas ven la base en el mismo instante,
     // aunque el escritor guarde un lote entre medias.
     let transaction = connection.transaction()?;
+    let grid = match query.range {
+        HistoryRange::Hour => {
+            let stored_ms = widest_window(&transaction, &grid)?;
+            Grid::new(query.range, window_ms.max(stored_ms), now_ms)
+        }
+        _ => grid,
+    };
     Ok(read(&transaction, query, &grid)?)
+}
+
+/// La mayor duración de las ventanas guardadas en el tramo, o 0 si son finas.
+///
+/// Tras pasar de 60 a 5 s, la última hora mezcla las dos. Con el paso más corto, las
+/// filas de 60 s dejarían 11 huecos falsos cada una. La duración no se guarda, pero se
+/// nota: tres filas seguidas separadas exactamente por una de las duraciones largas.
+/// Dos huecos reales e iguales seguidos también lo parecerían; solo costaría un
+/// gráfico más grueso durante una hora.
+fn widest_window(connection: &Connection, grid: &Grid) -> Result<i64, rusqlite::Error> {
+    let mut statement =
+        connection.prepare("SELECT ts FROM system_raw WHERE ts >= ?1 AND ts < ?2 ORDER BY ts")?;
+    let mut rows = statement.query([grid.start, grid.end()])?;
+    let (mut last, mut last_gap, mut widest) = (None, 0, 0);
+    while let Some(row) = rows.next()? {
+        let ts: i64 = row.get(0)?;
+        let gap = last.map_or(0, |last| ts - last);
+        if gap == last_gap && LONG_WINDOWS_MS.contains(&gap) {
+            widest = widest.max(gap);
+        }
+        (last, last_gap) = (Some(ts), gap);
+    }
+    Ok(widest)
 }
 
 /// Lee el archivo de corrido para que Windows lo deje en su caché.
@@ -695,6 +729,28 @@ mod tests {
         );
         assert_eq!(h.cpu.avg[20..23], [some(1.0), None, some(2.0)]);
         assert!(h.cpu.avg[23..].iter().all(Option::is_none));
+    }
+
+    /// Al cambiar de 60 a 5 s, el gráfico de 1 h no inventa huecos.
+    #[test]
+    fn mixed_windows_use_the_longest_as_the_step() {
+        let dir = TempDir::new();
+        let long: Vec<_> = (0..30).map(|i| (i * 12, 60, 10.0)).collect();
+        let short: Vec<_> = (360..708).map(|i| (i, 5, 20.0)).collect();
+        raw(&dir, &short);
+        assert_eq!(ask(&dir, HistoryRange::Hour).step_ms, 5_000);
+        // `raw` cuenta desde el inicio del tramo, que no cae en un minuto justo.
+        let shift = (MINUTE_MS - Grid::new(HistoryRange::Hour, 5_000, NOW).start % MINUTE_MS)
+            % MINUTE_MS
+            / 5_000;
+        let long: Vec<_> = long.iter().map(|&(i, n, v)| (i + shift, n, v)).collect();
+        raw(&dir, &long[..29]);
+        let h = ask(&dir, HistoryRange::Hour);
+        assert_eq!(h.step_ms, 60_000);
+        assert_eq!(h.cpu.avg.len(), 60);
+        let gaps = h.cpu.avg.iter().filter(|v| v.is_none()).count();
+        assert!(gaps <= 2, "{:?}", h.cpu.avg);
+        assert_eq!(h.cpu.avg[50], Some(20.0));
     }
 
     /// Con minutos de solo 7 días, las estadísticas de 30 usan las horas.

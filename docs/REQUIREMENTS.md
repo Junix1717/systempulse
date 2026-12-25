@@ -19,12 +19,12 @@ Fuentes: [BRIEF.md](BRIEF.md) §3–§4 (requisitos del usuario) y [PHASE0.md](P
 | RF-05 | Monitoreo de red | v0.1 | Alta | ⏳ Tareas 2.6 y 3.6 |
 | RF-06 | Monitoreo de procesos | v0.1 | Alta / parcial: procesos protegidos | ⏳ Tareas 2.7 y 3.7 |
 | RF-07 | Monitoreo de GPU | v0.3 | Media | ⏳ |
-| RF-08 | Historial de métricas | v0.1 (básico) | Alta | ⏳ Fase 4 |
+| RF-08 | Historial de métricas | v0.1 (básico) | Alta | ✅ Guardado, agregados, retención y consulta (4.1 a 4.5), vista Historial (4.6) y ajustes (4.7) |
 | RF-09 | Sistema de alertas | v0.2 | Alta | ⏳ |
 | RF-10 | Detección de anomalías | v0.4 | Alta (estadística) | ⏳ |
 | RF-11 | Diagnóstico del sistema | v0.4 | Media-alta | ⏳ |
 | RF-12 | Exportación CSV/JSON | v0.2 | Alta | ⏳ |
-| RF-13 | Configuración | v0.1 (mínima) | Alta | 🔄 Intervalo, tema y unidades hechos: backend en la 3.12 (`settings.json`, intervalo en caliente) e interfaz en la 3.9 (vista Configuración, cambios sin reiniciar). Falta el almacenamiento, en la 4.7 |
+| RF-13 | Configuración | v0.1 (mínima) | Alta | ✅ Intervalo, tema y unidades: backend en la 3.12 (`settings.json`, intervalo en caliente) e interfaz en la 3.9 (vista Configuración, cambios sin reiniciar). Intervalo, retención y tamaño del historial, en la 4.7 |
 
 El detalle de lo que incluye el MVP (v0.1) en cada vista está en PHASE0 §11 ([ADR 0003](adr/0003-alcance-mvp.md)).
 

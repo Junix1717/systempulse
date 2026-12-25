@@ -42,7 +42,7 @@ const RANGES: readonly (TimeWindow & { range: HistoryRange; empty: string })[] =
     range: 'hour',
     label: '1 h',
     ms: HOUR_MS,
-    empty: 'Los primeros datos aparecen alrededor de un minuto después de abrir la app.',
+    empty: 'Los primeros datos aparecen uno o dos minutos después de abrir la app.',
   },
   {
     range: 'day',

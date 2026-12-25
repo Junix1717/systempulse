@@ -27,15 +27,15 @@ pub fn run() {
     let log_guard = logging::init();
     tracing::info!(version = systempulse_core::VERSION, "SystemPulse starting");
 
-    // Los ajustes se leen antes de arrancar el sampler, que usa su intervalo.
+    // Los ajustes se leen antes de arrancar el sampler, y el historial, que los usan.
     let settings = SettingsState::load();
-    let interval = settings.get().sample_interval();
+    let telemetry = Telemetry::start(&settings.get());
 
     let app = tauri::Builder::default()
         // Estado compartido que Tauri inyecta en los comandos que lo piden
         // (`State<T>`). El sampler arranca aquí, antes de abrir la ventana: la
         // primera muestra llega un intervalo después.
-        .manage(Telemetry::start(interval))
+        .manage(telemetry)
         .manage(settings)
         // Al empezar a cargar una página (recarga o navegación), los canales de
         // la anterior ya no tienen receptor, aunque `Channel::send` siga dando
@@ -65,6 +65,7 @@ pub fn run() {
             commands::telemetry::get_process_detail,
             commands::history::get_history,
             commands::history::get_history_status,
+            commands::history::get_history_size,
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::window::set_window_theme,

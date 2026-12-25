@@ -5,13 +5,13 @@
 //! `systempulse_core::engine::stream` (ADR 0001).
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
+use systempulse_core::config::Settings;
 use systempulse_core::engine::{
     Sampler, SamplerConfig, SinkClosed, SnapshotSink, StreamHub, SystemSource,
 };
 use systempulse_core::model::{Snapshot, StaticInfo};
-use systempulse_core::store::{Store, StoreConfig, StoreState, StoreStatus};
+use systempulse_core::store::{Store, StoreConfig, StoreOptions, StoreState, StoreStatus};
 use tauri::ipc::Channel;
 
 /// El sampler y quienes leen de él, mientras la app está en marcha.
@@ -50,20 +50,20 @@ pub struct Telemetry {
 }
 
 impl Telemetry {
-    /// Arranca el sampler con los recolectores reales y el intervalo de los
-    /// ajustes, y lee los datos fijos.
+    /// Arranca el sampler con los recolectores reales y los ajustes del
+    /// usuario, y lee los datos fijos.
     ///
     /// Si el sampler no arranca, la app sigue abierta (para poder mostrar el
     /// error) y los comandos lo devuelven.
-    pub fn start(interval: Duration) -> Self {
+    pub fn start(settings: &Settings) -> Self {
         let config = SamplerConfig {
-            interval,
+            interval: settings.sample_interval(),
             ..SamplerConfig::default()
         };
         let running = Sampler::spawn(config, SystemSource::new)
             .and_then(|sampler| {
                 let hub = StreamHub::spawn(&sampler)?;
-                let store = start_store(&sampler);
+                let store = start_store(&sampler, settings.store_options());
                 Ok(Running {
                     sampler,
                     hub,
@@ -102,10 +102,14 @@ impl Telemetry {
         }
     }
 
-    /// Cambia el intervalo del sampler en caliente (tarea 3.12).
-    pub fn set_interval(&self, interval: Duration) {
+    /// Aplica los ajustes en caliente: el intervalo del sampler (tarea 3.12) y la
+    /// ventana y la retención del historial (tarea 4.7). Lo que no cambia no se toca.
+    pub fn apply(&self, settings: &Settings) {
         if let Some(running) = self.lock().as_ref() {
-            running.sampler.set_interval(interval);
+            running.sampler.set_interval(settings.sample_interval());
+            if let Some(store) = &running.store {
+                store.configure(settings.store_options());
+            }
         }
     }
 
@@ -153,12 +157,16 @@ impl Telemetry {
 }
 
 /// Arranca el historial. Si no se puede, lo registra y la app sigue sin él.
-fn start_store(sampler: &Sampler) -> Option<Store> {
+fn start_store(sampler: &Sampler, options: StoreOptions) -> Option<Store> {
     let Some(path) = systempulse_core::paths::database_file() else {
         tracing::warn!("sin LOCALAPPDATA: el historial no se guardará");
         return None;
     };
-    Store::spawn(sampler, StoreConfig::new(path))
+    let config = StoreConfig {
+        options,
+        ..StoreConfig::new(path)
+    };
+    Store::spawn(sampler, config)
         .inspect_err(|err| tracing::error!(%err, "no se pudo arrancar el historial"))
         .ok()
 }
