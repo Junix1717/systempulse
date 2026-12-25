@@ -175,7 +175,7 @@ Para `tauri dev`, en lugar de los pasos 1 y 2 se ejecuta `npm run tauri dev` con
 
 | Fecha | Tarea | Resultado |
 | --- | --- | --- |
-| 2026-12-25 | 4.5 | Build embebido: `verify-history.mjs` correcto. 0 diferencias en los cuatro rangos; por IPC, 45 ms como mucho. **Hallazgo:** 30 días con el archivo fuera de la caché de Windows tardaba 188 ms (peor caso, 358); con la lectura anticipada, 65 (89) |
+| 2026-12-25 | 4.5 | Build embebido: `verify-history.mjs` correcto. 0 diferencias en los cuatro rangos; por IPC, 45 ms como mucho. **Hallazgo:** 30 días con el archivo fuera de la caché de Windows tardaba 188 ms (peor caso, 358); con la lectura anticipada, 65 (89). Tras reiniciar el equipo, 102 ms (`history_probe --only-read`, una medición) |
 | 2026-12-25 | 4.4 | Build embebido: `verify-store.mjs` correcto. Con datos de 2 días, 40 días y 400 días, los tres niveles quedan a menos de 40 minutos de su plazo (el corte baja a la hora completa y los datos tienen huecos); las filas crudas, 3.084 minutos y 1.896 horas que debían quedarse siguen ahí con sus valores. Agregar y borrar tardó 31 s (dos lotes). Sin avisos |
 | 2026-12-25 | 4.3 | Build embebido: `verify-store.mjs` correcto. Tras añadir 30.609 ventanas sintéticas de dos días, la app se puso al día en 31 s (dos lotes); 2.796 minutos y 49 horas sin diferencias con el cálculo del script. Vaciado final en 14 ms, sin avisos |
 | 2026-12-24 | 4.2 | Build embebido: `verify-store.mjs` correcto. 5 ventanas idénticas al cálculo independiente, vaciado final en 6 ms, relevo de la segunda instancia y base íntegra tras matarla. **Hallazgo de la primera ejecución:** el relevo avisaba de 4 conflictos que eran normales (ventanas que ya había guardado la otra instancia); corregido y con prueba |
@@ -587,5 +587,4 @@ Medida el 2026-12-18 con `scripts\measure-stability.ps1 -Minutes 180` (build de 
 
 ## Pendiente
 
-- Consulta de 30 días tras reiniciar el equipo (criterio de la 4.5): `target\release\examples\history_probe.exe target\history-probe --only-read`.
 - Comparación manual de métricas con el Administrador de tareas (criterio del MVP).

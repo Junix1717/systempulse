@@ -146,6 +146,8 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 | 7 días | 45 ms (61) | 16 ms (19) | 127 KB |
 | 30 días | 65 ms (89) | 36 ms (43) | 89 KB |
 
+**Tras reiniciar el equipo** (2026-12-25, primera lectura del archivo desde el arranque, una sola medición), 30 días tardó **102 ms**.
+
 Sin la lectura anticipada, 30 días en frío tardaba 188 ms, con un peor caso de 358 (base de 29,6 MB, con menos columnas).
 
 ## Medición previa de memoria (2026-12-18)
@@ -166,4 +168,3 @@ Antes de diseñar la Fase 4 se midió cuánta memoria añade SQLite, porque el w
 ## Pendiente
 
 - Tamaño real de la base tras 24 h y tras 7 días de uso.
-- Tiempo de la consulta de 30 días justo después de reiniciar el equipo (criterio de la 4.5).

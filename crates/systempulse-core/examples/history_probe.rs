@@ -24,7 +24,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use systempulse_core::model::HistoryRange;
 
     let mut args = std::env::args().skip(1);
-    let Some(dir) = args.next().map(PathBuf::from) else {
+    // Sin la carpeta, `--only-read` no debe tomarse por una.
+    let dir = args.next().filter(|arg| !arg.starts_with('-'));
+    let Some(dir) = dir.map(PathBuf::from) else {
         eprintln!("uso: history_probe <carpeta> [--only-read]");
         std::process::exit(2);
     };
