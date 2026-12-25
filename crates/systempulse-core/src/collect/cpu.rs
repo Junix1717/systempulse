@@ -398,7 +398,7 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::time::Duration;
 
-        const SAMPLES: usize = 10;
+        const SAMPLES: usize = 15;
         const INTERVAL: Duration = Duration::from_millis(400);
 
         fn sample(cpu: &mut CpuCollector, diffs: &mut Vec<f32>) {
@@ -437,17 +437,21 @@ mod tests {
         }
 
         assert!(diffs.len() >= SAMPLES, "pocas muestras válidas: {diffs:?}");
-        diffs.sort_by(f32::total_cmp);
-        let median = diffs[diffs.len() / 2];
-        let p90 = diffs[diffs.len() * 9 / 10];
+        let mut sorted = diffs.clone();
+        sorted.sort_by(f32::total_cmp);
+        let median = sorted[sorted.len() / 2];
+        let close = diffs.iter().filter(|&&d| d <= 5.0).count();
         // Medido en el i7-1255U (docs/TESTING.md): enchufado, media 0,6–0,85 y
-        // máxima ≤ 2 puntos; con batería, media 0,9–1,75 y alguna muestra
-        // suelta de hasta 17 puntos (la base de tiempo de PDH falla con
-        // batería). Mediana y percentil 90 miden la concordancia normal sin
-        // que un valor atípico aislado haga fallar la prueba.
+        // máxima ≤ 2 puntos; con batería, media 0,9–1,75 y muestras sueltas de
+        // hasta 17 puntos (la base de tiempo de PDH falla con batería). Antes se
+        // exigía el percentil 90 ≤ 5, y con 20 muestras bastaban dos atípicos
+        // para fallar (pasó con batería: 4,9, 6,0 y 10,1 puntos, y las otras 17
+        // ≤ 1,9). La mediana detecta un error sistemático (una fuente mal
+        // escalada la desplaza); el 80 % dentro de 5 puntos tolera atípicos
+        // aislados. Los valores se muestran en orden de lectura.
         assert!(
-            median <= 2.0 && p90 <= 5.0,
-            "{} muestras; mediana {median:.2}, percentil 90 {p90:.2} puntos: {diffs:?}",
+            median <= 2.0 && close * 5 >= diffs.len() * 4,
+            "{} muestras; mediana {median:.2}, {close} a ≤ 5 puntos: {diffs:?}",
             diffs.len()
         );
     }

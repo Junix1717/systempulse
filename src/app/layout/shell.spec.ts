@@ -12,6 +12,16 @@ describe('Shell', () => {
   const originalMatchMedia = window.matchMedia;
   let subscriptions = 0;
 
+  // La primera importación de las vistas diferidas cuesta segundos (Vitest
+  // compila cada chunk con sus componentes) y se la llevaba la primera prueba
+  // que navegaba: «Ctrl+1…7» tardaba 4,6 s de un límite de 5 y fallaba con el
+  // equipo cargado. Se importan aquí una vez, con margen propio, y así el
+  // tiempo de cada prueba mide solo lo que prueba.
+  beforeAll(async () => {
+    const views = routes.flatMap((route) => route.children ?? []);
+    await Promise.all(views.map((view) => view.loadComponent?.()));
+  }, 30_000);
+
   async function setup(url = '/', narrow = false) {
     subscriptions = 0;
     // jsdom no tiene `matchMedia`: se simula el ancho de la ventana.
