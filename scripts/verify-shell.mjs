@@ -1,8 +1,8 @@
 // Verifica en la ventana real el marco de la app (tarea 3.2).
 //
 // - Las 11 secciones están en la barra lateral y cada una abre su vista.
-// - Las 4 que no están en el MVP se marcan «Próximamente».
-// - Ctrl+1…7 navega, con eventos de teclado reales (Input.dispatchKeyEvent):
+// - Las 3 que no están en el MVP se marcan «Próximamente».
+// - Ctrl+1…8 navega, con eventos de teclado reales (Input.dispatchKeyEvent):
 //   así se comprueba que WebView2 no se queda los atajos.
 // - Con la ventana mínima (960 × 600, emulada) la barra se pliega sola y el
 //   contenido no se desborda en horizontal.
@@ -84,9 +84,10 @@ const expected = {
   5: '/network',
   6: '/processes',
   7: '/settings',
+  8: '/history',
 };
 const shortcuts = {};
-for (const digit of ['2', '3', '4', '5', '6', '7', '1'])
+for (const digit of ['2', '3', '4', '5', '6', '7', '8', '1'])
   shortcuts[`Ctrl+${digit}`] = await press(digit);
 
 // 4. Ventana mínima: la barra se pliega sola y nada se desborda.
@@ -114,7 +115,7 @@ const external = await cdp.evaluate(`performance.getEntriesByType('resource')
 
 const checks = {
   elevenSections: nav.length === 11,
-  fourComingSoon: nav.filter((n) => n.soon).length === 4,
+  threeComingSoon: nav.filter((n) => n.soon).length === 3,
   everySectionOpens: visits.every((v) => v.ok),
   shortcutsNavigate: Object.entries(expected).every(([d, p]) => shortcuts[`Ctrl+${d}`] === p),
   collapsesInMinimumWindow:

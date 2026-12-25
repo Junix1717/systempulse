@@ -36,6 +36,7 @@ describe('Shell', () => {
       if (cmd === 'subscribe') return ++subscriptions;
       if (cmd === 'get_recent') return [];
       if (cmd === 'get_settings') return DEFAULT_SETTINGS;
+      if (cmd === 'get_history') throw new Error('sin historial en esta prueba');
       return null;
     });
     TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
@@ -65,10 +66,10 @@ describe('Shell', () => {
     expect(gpu?.classList).toContain('sidebar__link--soon');
     expect(gpu?.textContent).toContain('Próximamente · v0.3');
     expect(shell.querySelector('sp-coming-soon-page')?.textContent).toContain('v0.3');
-    expect(shell.querySelectorAll('.sidebar__link--soon').length).toBe(4);
+    expect(shell.querySelectorAll('.sidebar__link--soon').length).toBe(3);
   });
 
-  it('Ctrl+1…7 open the MVP sections', async () => {
+  it('Ctrl+1…8 open the MVP sections', async () => {
     const { harness, router } = await setup();
     const press = async (key: string, ctrlKey = true) => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true }));
@@ -83,8 +84,10 @@ describe('Shell', () => {
     expect(router.url).toBe('/processes');
     // Sin Ctrl, o con una tecla sin sección, no pasa nada.
     await press('3', false);
-    await press('8');
+    await press('9');
     expect(router.url).toBe('/processes');
+    await press('8');
+    expect(router.url).toBe('/history');
   });
 
   it('keeps one telemetry subscription when coming back to a view', async () => {

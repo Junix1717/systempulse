@@ -1,0 +1,29 @@
+@use '../view-page';
+
+.history__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-2) var(--sp-space-3);
+}
+
+.history__zoom {
+  display: flex;
+  gap: var(--sp-space-1);
+}
+
+.history__panel {
+  min-width: 0;
+}
+
+.history__chart {
+  height: 13rem;
+}
+
+.history__stats {
+  margin-top: var(--sp-space-2);
+}
+
+.history__select {
+  max-width: 16rem;
+}

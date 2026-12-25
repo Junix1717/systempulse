@@ -1,14 +1,21 @@
-// Verifica `get_history` en la app real (tarea 4.5, PHASE4 §6): pide los cuatro
-// rangos por IPC, como hará la vista, y los compara con SQL escrito aparte.
+// Verifica el historial en la app real (tareas 4.5 y 4.6, PHASE4 §6 y §7), siempre
+// frente a SQL escrito aparte:
+//
+// - `get_history`: los cuatro rangos por IPC, punto a punto, tiempos y memoria.
+// - La vista: las cifras de cada rango, el total y un dispositivo; un hueco no
+//   pinta nada; el zoom con botones y con Ctrl + rueda (la rueda sola desplaza la
+//   página); nada se recorta en la ventana mínima.
+// - Con --screenshots <carpeta>, guarda capturas.
 //
 // Arranca la app ella misma con una carpeta de datos temporal
 // (SYSTEMPULSE_DATA_DIR) y una base sintética de 31 días con huecos: nunca toca
 // el historial del usuario.
 //
-// Tarda unos 35 s. Uso: node scripts/verify-history.mjs <exe> <puerto>
+// Tarda unos 50 s.
+// Uso: node scripts/verify-history.mjs <exe> <puerto> [--screenshots <carpeta>]
 // Sale con código 0 si todo es correcto. Ver docs/TESTING.md.
 import { execFile, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,6 +25,8 @@ import { connect, sleep } from './cdp.mjs';
 
 const exe = resolve(process.argv[2] ?? 'target/release/systempulse.exe');
 const port = process.argv[3] ?? '9333';
+const shotsArg = process.argv.indexOf('--screenshots');
+const shotsDir = shotsArg > 0 ? process.argv[shotsArg + 1] : null;
 const HOUR = 3_600_000;
 
 const powershell = async (script) =>
@@ -95,6 +104,222 @@ const close = (a, b) =>
   a === b ||
   (a !== null && b !== null && Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b)));
 
+/** Media, máximo y p95 de una columna, como texto de la interfaz. */
+function expectedStats(db, source, metric, format, start, end) {
+  const from = `FROM ${source} AND ts >= ${start} AND ts < ${end} AND ${metric}_avg IS NOT NULL`;
+  const { avg, max } = db
+    .prepare(`SELECT sum(${metric}_avg * n) / sum(n) AS avg, max(${metric}_max) AS max ${from}`)
+    .get();
+  const known = db.prepare(`SELECT ${metric}_avg AS v ${from} ORDER BY v`).all();
+  const p95 = known[Math.ceil((known.length * 95) / 100) - 1].v;
+  return [avg, max, p95].map(FORMAT[format]);
+}
+
+/** La vista Historial, usada como lo haría una persona. */
+async function verifyView(cdp) {
+  const view = (details.view = {});
+  const json = async (code) => JSON.parse(await cdp.evaluate(`JSON.stringify(${code})`));
+  const shot = async (name) => {
+    if (!shotsDir) return;
+    mkdirSync(shotsDir, { recursive: true });
+    const res = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(shotsDir, `history-${name}.png`), Buffer.from(res.result.data, 'base64'));
+  };
+  const db = new DatabaseSync(database, { readOnly: true });
+  try {
+    await cdp.evaluate(`document.querySelector('[data-testid="nav-history"]').click()`);
+    await sleep(1500);
+
+    const SYSTEM = [
+      ['stats-cpu', 'cpu', 'percent'],
+      ['stats-memory', 'mem_used', 'bytes'],
+      ['stats-disk-read', 'disk_read', 'rate'],
+      ['stats-disk-write', 'disk_write', 'rate'],
+      ['stats-network-rx', 'net_rx', 'bits'],
+      ['stats-network-tx', 'net_tx', 'bits'],
+    ].map(([id, metric, format]) => ({ id, table: 'system', where: '1', metric, format }));
+    const DEVICE = [
+      ['stats-disk-read', 'disk', 'disk_id = 900', 'read', 'rate'],
+      ['stats-disk-write', 'disk', 'disk_id = 900', 'write', 'rate'],
+      ['stats-network-rx', 'net', 'iface_id = 900', 'rx', 'bits'],
+      ['stats-network-tx', 'net', 'iface_id = 900', 'tx', 'bits'],
+    ].map(([id, table, where, metric, format]) => ({ id, table, where, metric, format }));
+
+    /** Filas de la vista que no coinciden con SQL. */
+    const differences = async (rows, range, level, length) => {
+      const page = await json(`(() => {
+        const host = document.querySelector('sp-history-page');
+        const rows = {};
+        for (const row of host.querySelectorAll('[data-testid^="stats-"]'))
+          rows[row.dataset.testid] = [...row.querySelectorAll('td')]
+            .map((cell) => cell.textContent.replaceAll('\\u00a0', ' ').trim());
+        return { range: host.dataset.range, start: Number(host.dataset.startMs), rows };
+      })()`);
+      if (page.range !== range) return [`la vista muestra ${page.range}`];
+      return rows.flatMap(({ id, table, where, metric, format }) => {
+        const source = `${table}_${level} WHERE ${where}`;
+        const end = page.start + length;
+        const wanted = expectedStats(db, source, metric, format, page.start, end).join(' | ');
+        const shown = (page.rows[id] ?? []).join(' | ');
+        return shown === wanted ? [] : [`${id}: ${shown} en vez de ${wanted}`];
+      });
+    };
+    const RANGES = [
+      ['month', 720 * HOUR, '1m'],
+      ['week', 168 * HOUR, '1m'],
+      ['day', 24 * HOUR, '1m'],
+      ['hour', HOUR, 'raw'],
+    ];
+    const other = (range) => (range === 'hour' ? 24 * HOUR : HOUR);
+    const pick = async (length) => {
+      await cdp.evaluate(`document.querySelector('[data-window="${length}"]').click()`);
+      await sleep(600);
+    };
+    for (const [range, length, level] of RANGES) {
+      let wrong;
+      // Si se guardó un lote entre la vista y la comprobación, se repite.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt) await pick(other(range));
+        await pick(length);
+        wrong = await differences(SYSTEM, range, level, length);
+        if (!wrong.length) break;
+      }
+      view[range] = wrong;
+      checks[`${range}ViewMatches`] = wrong.length === 0;
+      await shot(range);
+    }
+
+    // Un hueco no pinta nada en el gráfico de CPU (el rango de 1 h está abierto).
+    const start = Number(
+      await cdp.evaluate(`document.querySelector('sp-history-page').dataset.startMs`),
+    );
+    const known = new Set(
+      db
+        .prepare(
+          `SELECT (ts - ${start}) / 5000 AS i FROM system_raw
+           WHERE ts >= ${start} AND ts < ${start + HOUR} AND cpu_avg IS NOT NULL`,
+        )
+        .all()
+        .map((row) => row.i),
+    );
+    const middle = (wanted) => {
+      for (let i = 10; i < 700; i++)
+        if ([...Array(11).keys()].every((k) => known.has(i - 5 + k) === wanted)) return i;
+      // Las filas con NULL sueltas cortan los tramos con datos: basta uno corto.
+      for (let i = 10; i < 700; i++) if ([-1, 0, 1].every((k) => known.has(i + k))) return i;
+      return null;
+    };
+    const painted = (index) =>
+      cdp.evaluate(`(() => {
+        const canvas = document.querySelector('[data-testid="history-chart-cpu"] canvas');
+        const probe = document.createElement('canvas').getContext('2d');
+        probe.fillStyle = getComputedStyle(canvas).getPropertyValue('--sp-cpu').trim();
+        probe.fillRect(0, 0, 1, 1);
+        const wanted = probe.getImageData(0, 0, 1, 1).data;
+        const ratio = canvas.width / canvas.clientWidth;
+        const x = Math.round((80 + (canvas.clientWidth - 96) * (${index} / 719)) * ratio);
+        const { data } = canvas.getContext('2d').getImageData(x - 1, 0, 3, canvas.height);
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if ([0, 1, 2].every((c) => Math.abs(data[i + c] - wanted[c]) < 40)) count++;
+        return count;
+      })()`);
+    view.paintedInGap = await painted(middle(false));
+    view.paintedWithData = await painted(middle(true));
+    checks.gapsAreBlank = view.paintedInGap === 0 && view.paintedWithData > 0;
+
+    // Un dispositivo concreto en disco y en red.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) {
+        await pick(24 * HOUR);
+        await pick(HOUR);
+      }
+      await cdp.evaluate(`for (const kind of ['disk', 'network']) {
+        const select = document.querySelector('[data-testid="history-select-' + kind + '"]');
+        select.value = '900';
+        select.dispatchEvent(new Event('change'));
+      }`);
+      await sleep(600);
+      view.device = await differences(DEVICE, 'hour', 'raw', HOUR);
+      if (!view.device.length) break;
+    }
+    checks.deviceViewMatches = view.device.length === 0;
+
+    // Zoom: botones, Ctrl + rueda y la rueda sola, que desplaza la página.
+    const zoomed = () =>
+      cdp.evaluate(`!document.querySelector('[data-testid="zoom-reset"]').disabled`);
+    const click = (id) =>
+      cdp
+        .evaluate(`document.querySelector('[data-testid="${id}"]').click()`)
+        .then(() => sleep(200));
+    const pictures = () =>
+      json(`[...document.querySelectorAll('sp-history-page canvas')].map((c) => c.toDataURL())`);
+    const wheel = async (modifiers) => {
+      const { x, y } = await json(`(() => {
+        const box = document.querySelector('[data-testid="history-chart-cpu"] canvas').getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      })()`);
+      const deltaY = modifiers ? -240 : 240;
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, modifiers });
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x,
+        y,
+        deltaX: 0,
+        deltaY,
+        modifiers,
+      });
+      await sleep(500);
+    };
+    const before = await pictures();
+    await click('zoom-in');
+    const after = await pictures();
+    checks.buttonsZoomEveryChart =
+      (await zoomed()) && after.length === 4 && after.every((p, i) => p !== before[i]);
+    await click('zoom-reset');
+    checks.zoomResets = !(await zoomed());
+    await wheel(2);
+    const byWheel = await pictures();
+    checks.ctrlWheelZoomsEveryChart = (await zoomed()) && byWheel.every((p, i) => p !== before[i]);
+    await shot('zoomed');
+    await click('zoom-reset');
+    const scrolled = () =>
+      cdp.evaluate(`(() => {
+        let top = window.scrollY;
+        for (let e = document.querySelector('sp-history-page'); e; e = e.parentElement) top += e.scrollTop;
+        return top;
+      })()`);
+    const top = await scrolled();
+    await wheel(0);
+    checks.plainWheelScrollsThePage = (await scrolled()) > top && !(await zoomed());
+
+    // Ventana mínima: nada se recorta en horizontal.
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 960,
+      height: 600,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await sleep(600);
+    view.clipped = await json(`(() => {
+      const limit = document.documentElement.clientWidth;
+      const nodes = [document.documentElement, ...document.querySelectorAll('sp-history-page, sp-history-page *')];
+      return nodes
+        .filter((e) => e.getBoundingClientRect().right > limit + 1 ||
+          (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline' &&
+            !e.classList.contains('sp-visually-hidden')))
+        .map((e) => e.tagName + '.' + e.className);
+    })()`);
+    checks.minimumWindowFits = view.clipped.length === 0;
+    await shot('minimum');
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    checks.noConsoleErrors = cdp.consoleErrors.length === 0;
+    view.consoleErrors = cdp.consoleErrors;
+  } finally {
+    db.close();
+  }
+}
+
 /** Diferencias entre una serie y la consulta de referencia. */
 function compare(db, history, series, { points, stats, metric }) {
   const { startMs, stepMs } = history;
@@ -125,6 +350,24 @@ function compare(db, history, series, { points, stats, metric }) {
     if (!close(series.stats[key], value)) wrong++;
   return { wrong, gaps: series.avg.filter((v) => v === null).length };
 }
+
+// Formatos de la interfaz, escritos aparte: una cifra decimal y coma.
+const decimal = (value) => value.toFixed(1).replace('.', ',');
+function scaled(value, base, units) {
+  let unit = 0;
+  while (unit < units.length - 1 && Number(value.toFixed(unit ? 1 : 0)) >= base) {
+    value /= base;
+    unit++;
+  }
+  return `${units[unit] === 'B' ? value.toFixed(0) : decimal(value)} ${units[unit]}`;
+}
+const bytes = (value) => scaled(value, 1024, ['B', 'KB', 'MB', 'GB']);
+const FORMAT = {
+  percent: (value) => `${decimal(value)} %`,
+  bytes,
+  rate: (value) => `${bytes(value)}/s`,
+  bits: (value) => scaled((value * 8) / 1000, 1000, ['Kbps', 'Mbps', 'Gbps']),
+};
 
 const checks = {};
 const details = { ranges: {} };
@@ -229,6 +472,9 @@ try {
   await sleep(15000);
   await memory('idle15s');
   checks.memoryDoesNotGrow = details.memoryMB.after120[1] - details.memoryMB.after40[1] < 1;
+
+  await verifyView(cdp);
+  await memory('afterView');
 
   const rejected = await cdp.evaluate(
     `window.__TAURI_INTERNALS__.invoke('get_history', { range: 'century' }).then(() => null, String)`,

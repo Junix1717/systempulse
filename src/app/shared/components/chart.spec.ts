@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { ThemeService } from '../../core/theme/theme.service';
-import { Chart, ChartSeries } from './chart';
+import { Chart, ChartSeries, historyLabel } from './chart';
 import { BITS_SCALE, PERCENT_SCALE, rateScale } from './chart-scale';
 import { CHART_INIT } from './echarts';
 
@@ -15,6 +15,12 @@ interface Option {
     showSymbol: boolean;
   }[];
 }
+
+it('historyLabel shows the date at midnight and the time otherwise', () => {
+  expect(historyLabel(new Date(2026, 11, 25).getTime())).toBe('25 dic');
+  expect(historyLabel(new Date(2026, 11, 25, 13, 5).getTime())).toBe('13:05');
+  expect(historyLabel(new Date(2026, 11, 25, 0, 0, 5).getTime())).toBe('0:00:05');
+});
 
 describe('Chart', () => {
   const instance = { setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() };
@@ -125,6 +131,32 @@ describe('Chart', () => {
     ]);
     await fixture.whenStable();
     expect(el.querySelectorAll('.chart__legend li').length).toBe(2);
+  });
+
+  it('leaves the plain wheel to the page and gives Ctrl + wheel to the chart', async () => {
+    const received: boolean[] = [];
+    const listening = {
+      ...instance,
+      on: vi.fn(),
+      dispatchAction: vi.fn(),
+    };
+    init.mockImplementationOnce(((element: HTMLElement) => {
+      const canvas = element.appendChild(document.createElement('canvas'));
+      canvas.addEventListener('wheel', (event) => received.push(event.ctrlKey));
+      return listening;
+    }) as never);
+    const fixture = TestBed.createComponent(Chart);
+    fixture.componentRef.setInput('label', 'Historial');
+    fixture.componentRef.setInput('scale', PERCENT_SCALE);
+    fixture.componentRef.setInput('times', [1]);
+    fixture.componentRef.setInput('series', [cpu([1])]);
+    fixture.componentRef.setInput('historical', true);
+    await fixture.whenStable();
+    const canvas = (fixture.nativeElement as HTMLElement).querySelector('canvas');
+    for (const ctrlKey of [false, true]) {
+      canvas?.dispatchEvent(new WheelEvent('wheel', { ctrlKey, bubbles: true }));
+    }
+    expect(received).toEqual([true]);
   });
 
   it('draws only the axes without data', async () => {

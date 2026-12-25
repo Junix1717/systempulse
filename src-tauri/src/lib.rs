@@ -64,6 +64,7 @@ pub fn run() {
             commands::telemetry::unsubscribe,
             commands::telemetry::get_process_detail,
             commands::history::get_history,
+            commands::history::get_history_status,
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::window::set_window_theme,

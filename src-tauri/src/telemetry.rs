@@ -11,7 +11,7 @@ use systempulse_core::engine::{
     Sampler, SamplerConfig, SinkClosed, SnapshotSink, StreamHub, SystemSource,
 };
 use systempulse_core::model::{Snapshot, StaticInfo};
-use systempulse_core::store::{Store, StoreConfig};
+use systempulse_core::store::{Store, StoreConfig, StoreState, StoreStatus};
 use tauri::ipc::Channel;
 
 /// El sampler y quienes leen de él, mientras la app está en marcha.
@@ -20,6 +20,22 @@ pub struct Running {
     pub hub: StreamHub,
     /// `None` si el historial no pudo arrancar: el tiempo real funciona igual.
     store: Option<Store>,
+}
+
+impl Running {
+    /// Qué está haciendo el historial. Si ni siquiera arrancó, está desactivado.
+    pub fn store_status(&self) -> StoreStatus {
+        self.store.as_ref().map_or_else(
+            || StoreStatus {
+                state: StoreState::Disabled {
+                    reason: "no se pudo arrancar; el motivo está en el registro de la app"
+                        .to_owned(),
+                },
+                ..StoreStatus::default()
+            },
+            Store::status,
+        )
+    }
 }
 
 /// Estado que Tauri inyecta en los comandos (`State<Telemetry>`).

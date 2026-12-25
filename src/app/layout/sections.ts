@@ -22,7 +22,7 @@ export const SECTIONS: readonly Section[] = [
   { path: 'storage', label: 'Almacenamiento', icon: 'storage', shortcut: 4 },
   { path: 'network', label: 'Red', icon: 'network', shortcut: 5 },
   { path: 'processes', label: 'Procesos', icon: 'processes', shortcut: 6 },
-  { path: 'history', label: 'Historial', icon: 'history', comingIn: 'Fase 4' },
+  { path: 'history', label: 'Historial', icon: 'history', shortcut: 8 },
   { path: 'diagnostics', label: 'Diagnóstico', icon: 'diagnostics', comingIn: 'v0.4' },
   { path: 'alerts', label: 'Alertas', icon: 'alerts', comingIn: 'v0.2' },
   { path: 'settings', label: 'Configuración', icon: 'settings', shortcut: 7 },

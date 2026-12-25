@@ -1,0 +1,116 @@
+<header class="page__header">
+  <h1 class="sp-title">Historial</h1>
+  <p class="sp-caption">Solo hay datos del tiempo en que la app estuvo abierta.</p>
+</header>
+
+<div class="history__tools">
+  <sp-window-toggle label="Tramo del historial" [options]="ranges" [(value)]="rangeMs" />
+  <div class="history__zoom" role="group" aria-label="Ampliar los gráficos">
+    <button type="button" class="sp-button" data-testid="zoom-in" (click)="scaleZoom(0.5)">
+      Acercar
+    </button>
+    <button
+      type="button"
+      class="sp-button"
+      data-testid="zoom-out"
+      [disabled]="!zoomed()"
+      (click)="scaleZoom(2)"
+    >
+      Alejar
+    </button>
+    <button
+      type="button"
+      class="sp-button"
+      data-testid="zoom-reset"
+      [disabled]="!zoomed()"
+      (click)="resetZoom()"
+    >
+      Ver todo
+    </button>
+  </div>
+  <span class="sp-caption">También con Ctrl y la rueda; arrastra para moverte.</span>
+</div>
+
+@if (notice(); as notice) {
+  <p class="sp-panel" role="status" data-testid="history-notice">{{ notice }}</p>
+}
+
+@if (error(); as error) {
+  <div class="sp-panel" data-testid="history-error">
+    <p class="page__error">No se pudo leer el historial: {{ error }}</p>
+    <button type="button" class="sp-button" (click)="retry()">Reintentar</button>
+  </div>
+} @else if (!history()) {
+  <p class="sp-panel sp-caption" data-testid="history-loading">Cargando el historial…</p>
+} @else if (empty(); as reason) {
+  <p class="sp-panel" data-testid="history-empty">Aún no hay datos en este tramo. {{ reason }}</p>
+} @else {
+  @for (panel of panels(); track panel.id) {
+    <section class="sp-panel history__panel" [attr.aria-labelledby]="'history-' + panel.id">
+      <div class="page__panel-header">
+        <h2 class="sp-subtitle" [id]="'history-' + panel.id">{{ panel.title }}</h2>
+        @if (panel.id === 'disk' || panel.id === 'network') {
+          @let kind = panel.id;
+          @let chosen = kind === 'disk' ? disk() : network();
+          <select
+            #select
+            class="sp-select history__select"
+            [attr.aria-label]="kind === 'disk' ? 'Unidad' : 'Interfaz de red'"
+            [attr.data-testid]="'history-select-' + kind"
+            (change)="choose(kind, select.value)"
+          >
+            <option value="" [selected]="chosen === null">
+              {{ kind === 'disk' ? 'Todas las unidades' : 'Todas las interfaces' }}
+            </option>
+            @for (device of devices()[kind]; track device.id) {
+              <option [value]="device.id" [selected]="device.id === chosen">
+                {{ device.name }}
+              </option>
+            }
+          </select>
+        }
+      </div>
+      <sp-chart
+        class="history__chart"
+        [attr.data-testid]="'history-chart-' + panel.id"
+        [label]="'Historial de ' + panel.title"
+        [times]="times()"
+        [series]="panel.series"
+        [scale]="panel.scale"
+        [windowMs]="windowMs()"
+        [historical]="true"
+        [(zoom)]="zoom"
+      />
+      <table class="sp-table history__stats">
+        <thead>
+          <tr>
+            <th scope="col">Todo el tramo</th>
+            <th scope="col">Media</th>
+            <th scope="col">Máximo</th>
+            <th scope="col">Percentil 95</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of panel.stats; track row.id) {
+            <tr [attr.data-testid]="'stats-' + row.id">
+              <th scope="row">{{ row.label }}</th>
+              @for (value of [row.avg, row.max, row.p95]; track $index) {
+                <td class="sp-numeric">
+                  @if (value) {
+                    {{ value }}
+                  } @else {
+                    <sp-unavailable reason="Sin datos en este tramo" />
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+  <p class="sp-caption" data-testid="history-note">
+    {{ p95Note() }} Los datos más recientes tardan alrededor de un minuto en aparecer. Un hueco en
+    la línea es un momento sin datos.
+  </p>
+}

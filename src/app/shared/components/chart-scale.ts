@@ -4,6 +4,7 @@ import {
   Metric,
   Units,
   formatBits,
+  formatBytes,
   formatPercent,
   formatRate,
 } from '../pipes/format';
@@ -30,6 +31,14 @@ function niceCeiling(value: number, base: 1000 | 1024): number {
   while (value > unit * base) unit *= base;
   const step = steps.find((candidate) => candidate * unit >= value) ?? base;
   return step * unit;
+}
+
+/** Datos en bytes. Con `total`, el eje llega justo hasta él (la memoria instalada). */
+export function bytesScale(units: ByteUnits = 'binary', total: number | null = null): ChartScale {
+  return {
+    format: (value) => formatBytes(value, units),
+    ceiling: (max) => Math.max(total ?? niceCeiling(max, units === 'binary' ? 1024 : 1000), max),
+  };
 }
 
 /** Siempre de 0 a 100: con un eje ajustado, un 3 % parecería un pico. */

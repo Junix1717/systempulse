@@ -6,7 +6,7 @@ import { SECTIONS } from '../../layout/sections';
 import { PendingView } from '../../shared/components/pending-view';
 
 /**
- * Página común de las secciones que no están en el MVP (GPU, Historial,
+ * Página común de las secciones que no están en el MVP (GPU,
  * Diagnóstico y Alertas). La sección sale de `data.section` de la ruta.
  */
 @Component({
