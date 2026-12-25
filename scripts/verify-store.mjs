@@ -1,5 +1,5 @@
-// Verifica en la app real que el historial se guarda y se agrega (tareas 4.2
-// y 4.3, PHASE4 §5).
+// Verifica en la app real que el historial se guarda, se agrega y caduca
+// (tareas 4.2 a 4.4, PHASE4 §5).
 // Arranca la app ella misma, con una carpeta de datos temporal
 // (SYSTEMPULSE_DATA_DIR): nunca toca el historial ni los ajustes del usuario.
 //
@@ -13,6 +13,9 @@
 //    sintéticas anteriores a las reales y se borra lo agregado. Al arrancar, la
 //    app debe ponerse al día, y sus minutos y horas coincidir con los calculados
 //    aquí.
+// 5. Retención (4.4): también se añaden minutos y horas de hace más de 30 y 365
+//    días. Al terminar, cada nivel empieza donde dice su plazo y no falta nada
+//    de lo que debía quedarse.
 //
 // Tarda unos 90 s. Uso: node scripts/verify-store.mjs <exe> <puerto>
 // Sale con código 0 si todo es correcto. Ver docs/TESTING.md.
@@ -123,6 +126,21 @@ function insertHistory(end) {
       insert.run(last - i * WINDOW_MS, 1 + (i % 5), cpu, cpu, rx, rx * 2);
       count++;
     }
+    // Hace 40 días, doce de minutos sueltos; hace 400, cien de horas.
+    const day = 24 * 3_600_000;
+    for (const [level, start, length, step] of [
+      ['1m', 40 * day, 12 * day, 600_000],
+      ['1h', 400 * day, 100 * day, 3_600_000],
+    ]) {
+      const old = db.prepare(
+        `INSERT INTO system_${level} (ts, n, cpu_avg, cpu_min, cpu_max) VALUES (?, 60, ?, ?, ?)`,
+      );
+      const from = Math.floor((end - start) / 3_600_000) * 3_600_000;
+      for (let ts = from; ts < from + length; ts += step) {
+        const cpu = (ts / step) % 90;
+        old.run(ts, cpu, cpu / 2, cpu + 10);
+      }
+    }
     db.exec('COMMIT');
     return count;
   } finally {
@@ -217,6 +235,12 @@ try {
     query('SELECT count(*) AS c FROM system_raw')[0].c >= saved.size + after;
 
   details.syntheticWindows = insertHistory(before);
+  const RAW = 'SELECT ts, n, cpu_avg AS avg, cpu_avg AS min, cpu_max AS max FROM system_raw';
+  const level = (name, p95) =>
+    query(`SELECT ts, n, cpu_avg AS avg, cpu_min AS min, cpu_max AS max, ${p95} AS p95
+           FROM system_${name} ORDER BY ts`);
+  const seeded = { raw: query(RAW), minutes: level('1m', 'NULL'), hours: level('1h', 'cpu_p95') };
+  const oldest = (name) => query(`SELECT min(ts) AS ts FROM system_${name}`)[0].ts;
   const starting = Date.now();
   const third = launch();
   const until = () =>
@@ -226,7 +250,12 @@ try {
   const newest = Math.floor(query('SELECT max(ts) AS ts FROM system_raw')[0].ts / 60000) * 60000;
   while (Date.now() - starting < 100000) {
     await sleep(250);
-    if (until()['1m'] >= newest && until()['1h'] >= Math.floor(newest / 3600000) * 3600000) break;
+    if (
+      until()['1m'] >= newest &&
+      until()['1h'] >= Math.floor(newest / 3600000) * 3600000 &&
+      oldest('1h') > seeded.hours[0].ts
+    )
+      break;
   }
   details.catchUpMs = Date.now() - starting;
   // `ts < end`: el minuto y la hora en curso no se agregan hasta completarse.
@@ -234,19 +263,35 @@ try {
   third.kill();
   await third.exited;
   await sleep(500);
-  const raw = query(
-    'SELECT ts, n, cpu_avg AS avg, cpu_avg AS min, cpu_max AS max FROM system_raw ORDER BY ts',
+  // Lo que había antes de arrancar más lo que se guardó después: la retención ya
+  // ha borrado parte.
+  const raw = [...new Map([...seeded.raw, ...query(RAW)].map((r) => [r.ts, r])).values()];
+  const allMinutes = [...seeded.minutes, ...aggregate(raw, 60000, end['1m'])];
+  const allHours = [...seeded.hours, ...aggregate(allMinutes, 3600000, end['1h'])];
+  const kept = { raw: oldest('raw'), '1m': oldest('1m'), '1h': oldest('1h') };
+  // Distancia entre la fila más antigua y su plazo, en minutos. El margen cubre
+  // los huecos de los datos y que el corte baja al minuto o a la hora completa.
+  const days = { raw: 2, '1m': 30, '1h': 365 };
+  details.retentionOffMinutes = Object.fromEntries(
+    Object.entries(kept).map(([name, ts]) => [
+      name,
+      Math.round((ts - (newest - days[name] * 24 * 3_600_000)) / 60000),
+    ]),
   );
-  const level = (name, p95) =>
-    query(`SELECT ts, n, cpu_avg AS avg, cpu_min AS min, cpu_max AS max${p95}
-           FROM system_${name} ORDER BY ts`);
-  const minutes = aggregate(raw, 60000, end['1m']);
-  const hours = aggregate(minutes, 3600000, end['1h']);
+  checks.retentionApplied =
+    seeded.raw[0].ts < kept.raw &&
+    seeded.minutes[0].ts < kept['1m'] &&
+    seeded.hours[0].ts < kept['1h'] &&
+    Object.values(details.retentionOffMinutes).every((off) => Math.abs(off) <= 120);
+  const expectedRaw = raw.filter((r) => r.ts >= kept.raw);
+  checks.nothingElseDeleted = query(RAW).length === expectedRaw.length;
+  const minutes = allMinutes.filter((r) => r.ts >= kept['1m']);
+  const hours = allHours.filter((r) => r.ts >= kept['1h']);
   const stats = ['ts', 'n', 'avg', 'min', 'max'];
   details.minutes = minutes.length;
   details.hours = hours.length;
-  details.minuteMismatches = differences(level('1m', ''), minutes, stats);
-  details.hourMismatches = differences(level('1h', ', cpu_p95 AS p95'), hours, [...stats, 'p95']);
+  details.minuteMismatches = differences(level('1m', 'NULL'), minutes, stats);
+  details.hourMismatches = differences(level('1h', 'cpu_p95'), hours, [...stats, 'p95']);
   checks.caughtUp = end['1m'] >= newest;
   checks.minutesMatch = minutes.length > 2000 && details.minuteMismatches === 0;
   checks.hoursMatch = hours.length > 40 && details.hourMismatches === 0;

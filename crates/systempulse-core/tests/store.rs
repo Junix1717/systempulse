@@ -12,7 +12,7 @@ use systempulse_core::collect::{Collector, SampleContext};
 use systempulse_core::engine::{Sampler, SamplerConfig, SystemSource};
 use systempulse_core::error::CollectError;
 use systempulse_core::model::{DiskKind, DiskMetrics, Snapshot};
-use systempulse_core::store::{Store, StoreConfig, StoreState};
+use systempulse_core::store::{Retention, Store, StoreConfig, StoreState};
 
 struct TempDir(PathBuf);
 
@@ -132,6 +132,11 @@ fn write_forever(path: &Path) {
     .unwrap();
     let config = StoreConfig {
         batch: Duration::ZERO, // un lote por muestra: casi siempre está escribiendo
+        // Sin borrar nada: la prueba compara los agregados con todo lo crudo.
+        retention: Retention {
+            raw: Duration::MAX,
+            ..Retention::default()
+        },
         ..StoreConfig::new(path.to_owned())
     };
     let _store = Store::spawn(&sampler, config).unwrap();
