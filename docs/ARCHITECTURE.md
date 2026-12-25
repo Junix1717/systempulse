@@ -50,7 +50,7 @@ Hexagonal ligera en tres capas:
 | `engine::StreamHub`, `engine::SnapshotSink` | ✅ Tarea 3.11. Un hilo `systempulse-streams` lee el broadcast y reparte cada snapshot entre los streams abiertos; cada stream escribe en un `SnapshotSink` (trait del núcleo; `src-tauri` lo implementa con `Channel`). Quien pidió procesos guarda una `TopicSubscription`; a los demás se les envía una copia sin la lista, hecha una sola vez por ciclo. Cancelación explícita con `close(id)` y `close_all()`; un sink que responde `SinkClosed` cierra su stream. El hilo termina cuando el sampler se apaga: por eso el emisor del broadcast no vive en el estado compartido con las `TopicSubscription` |
 | `config` | ✅ Tarea 3.12. `Settings` (intervalo, tema, unidades) en `settings.json`: `load` nunca falla (ausente o corrupto → valores por defecto + `warn!`; intervalo fuera de rango → ajustado), `save` valida y escribe de forma atómica (temporal + `sync_all` + `rename`). Errores en `error::ConfigError` |
 | `engine::Sampler::set_interval` | ✅ Tarea 3.12. Intervalo por `tokio::sync::watch`, leído al principio de cada ciclo: el plazo programado se respeta y los siguientes se cuentan desde él, sin reiniciar el hilo ni los recolectores |
-| `store` | 🔄 Tarea 4.1: `store::open` crea o abre la base, la configura y aplica las migraciones (`store::schema`, una transacción por versión); una base más nueva se rechaza sin tocarla. Tarea 4.2: `Store::spawn(&sampler, config)` guarda en su hilo ventanas de 5 s por lotes de 30 s; `status()` da el estado y lo perdido. Tarea 4.3: `store::rollup` calcula los agregados de 1 min y 1 h después de cada lote. Tarea 4.4: `store::retention` borra cada hora lo que supera su plazo y devuelve el espacio. Faltan las consultas (4.5). Ver [DATABASE.md](DATABASE.md) |
+| `store` | 🔄 Tarea 4.1: `store::open` crea o abre la base, la configura y aplica las migraciones (`store::schema`, una transacción por versión); una base más nueva se rechaza sin tocarla. Tarea 4.2: `Store::spawn(&sampler, config)` guarda en su hilo ventanas de 5 s por lotes de 30 s; `status()` da el estado y lo perdido. Tarea 4.3: `store::rollup` calcula los agregados de 1 min y 1 h después de cada lote. Tarea 4.4: `store::retention` borra cada hora lo que supera su plazo y devuelve el espacio. Tarea 4.5: `store::history` lee un tramo en una rejilla uniforme con su propia conexión de solo lectura. Ver [DATABASE.md](DATABASE.md) |
 | `analysis` | ⏳ v0.2+ |
 
 ### `src-tauri`
@@ -61,6 +61,7 @@ Hexagonal ligera en tres capas:
 | `Telemetry` (estado): `Sampler` + `StreamHub` en un `Mutex<Option<…>>` y los datos fijos leídos al arrancar; `ChannelSink` (`SnapshotSink` sobre `Channel<Snapshot>`) | `src/telemetry.rs` | ✅ Tarea 3.11. Arranca en `Builder::manage`; apagado ordenado en `RunEvent::Exit` (antes de vaciar el log) |
 | Comandos `get_static_info`, `get_recent`, `subscribe(topics, onSnapshot) -> id`, `unsubscribe(id)`, `get_process_detail(pid)` | `src/commands/telemetry.rs` | ✅ Tarea 3.11. Sustituyen a `ping` y al heartbeat de la 1.7 |
 | `SettingsState` (ajustes leídos al arrancar, `Mutex` que ordena las actualizaciones) y comandos `get_settings`, `update_settings(settings)` (valida, guarda y aplica el intervalo en caliente; si algo falla no cambia nada). El sampler arranca con el intervalo guardado | `src/settings.rs`, `src/commands/settings.rs` | ✅ Tarea 3.12 |
+| `get_history(range, disk, network)`: llama a `store::history` dentro de `spawn_blocking` | `src/commands/history.rs` | ✅ Tarea 4.5 |
 | `set_window_theme(theme)`: tema de la barra de título nativa (`light`, `dark` o `system`) sin ampliar las capabilities | `src/commands/window.rs` | ✅ Tarea 3.1 |
 | Cierre de los streams al recargar o navegar (`on_page_load`, `PageLoadEvent::Started`) | `src/lib.rs` | ✅ Tarea 3.11 |
 | Logs con `tracing`: archivo diario (14 días) escrito en un hilo aparte, consola en debug, filtro `SYSTEMPULSE_LOG`, hook de `panic`, vaciado en `RunEvent::Exit` | `src/logging.rs`, `src/lib.rs` | ✅ (tarea 1.8) |
@@ -94,7 +95,7 @@ Hexagonal ligera en tres capas:
 
 Hay dos patrones, y los dos están probados en la ventana real:
 
-1. **Petición → respuesta** con `invoke('comando', args)`. Lo usan `get_static_info`, `get_recent` y `get_process_detail`, y `get_settings`/`update_settings` (3.12), y lo usará `get_history`.
+1. **Petición → respuesta** con `invoke('comando', args)`. Lo usan `get_static_info`, `get_recent` y `get_process_detail`, y `get_settings`/`update_settings` (3.12), y `get_history` (4.5).
 2. **Streaming del backend** con `tauri::ipc::Channel<T>`. Es el patrón de la telemetría en tiempo real: el backend empuja los datos y la UI **no** hace polling.
    - Los argumentos en `snake_case` de Rust llegan como `camelCase` en JS (`on_snapshot` → `onSnapshot`).
    - **Ciclo de vida:** `Channel::send` sigue devolviendo `Ok` tras recargar la página aunque nadie escuche. Un error de envío no indica que el frontend se haya ido, así que todo stream necesita una cancelación explícita: `unsubscribe(id)` o, al recargar la página, `on_page_load` cierra todos (tarea 3.11).

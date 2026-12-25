@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- Consulta del historial de 1 hora, 24 horas, 7 días y 30 días: media y máximo de cada punto, estadísticas del tramo (media, máximo y percentil 95) y huecos visibles, en total o por unidad e interfaz. Comando `get_history`, ejemplo `history_probe` y script `verify-history.mjs`. La vista llega en la tarea siguiente (tarea 4.5).
 - El historial borra solo lo que supera su plazo (48 horas de detalle, 30 días por minuto y 365 días por hora) y devuelve el espacio al disco. Un reloj adelantado por error no borra datos válidos (tarea 4.4).
 - El historial se resume por minuto y por hora (media, máximo, mínimo y, por hora, percentil 95), y se pone al día solo si la app se cerró a mitad (tarea 4.3).
 - La app guarda el historial de CPU, memoria, disco y red mientras está abierta: media y máximo cada 5 s, en `%LOCALAPPDATA%\SystemPulse\systempulse.db`. Todavía no se puede consultar desde la interfaz. Resiste cierres forzados, disco lleno, base dañada y dos ventanas a la vez, y lo que no se pueda guardar se cuenta en el log. Script `verify-store.mjs` (tarea 4.2).
