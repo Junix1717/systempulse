@@ -10,6 +10,7 @@ Cómo mantenerlo: cada PR que cambie algo visible para el usuario o para quien d
 
 ### Añadido
 
+- El historial se resume por minuto y por hora (media, máximo, mínimo y, por hora, percentil 95), y se pone al día solo si la app se cerró a mitad (tarea 4.3).
 - La app guarda el historial de CPU, memoria, disco y red mientras está abierta: media y máximo cada 5 s, en `%LOCALAPPDATA%\SystemPulse\systempulse.db`. Todavía no se puede consultar desde la interfaz. Resiste cierres forzados, disco lleno, base dañada y dos ventanas a la vez, y lo que no se pueda guardar se cuenta en el log. Script `verify-store.mjs` (tarea 4.2).
 - Base de datos SQLite del historial: esquema con tres niveles de resolución y migraciones que se deshacen si fallan. Dependencia nueva: `rusqlite` (MIT, con SQLite incluido) (tarea 4.1).
 - Vista Configuración: intervalo de muestreo (0,5 a 5 s), tema (sistema, claro u oscuro) y unidades (memoria y disco binarias o decimales; red en bits/s o bytes/s). Cada cambio se guarda y se aplica al momento en todas las vistas, sin reiniciar; los minigráficos de la vista general siguen mostrando 60 s con cualquier intervalo. Script `verify-settings-view.mjs` (tarea 3.9).

@@ -12,7 +12,7 @@ Leyenda: ✅ completada · 🔄 en curso · ⏳ pendiente
 | 1 — Configuración del entorno | MVP | ✅ 10 de 10 tareas |
 | 2 — Motor de recopilación | MVP | ✅ 10 de 10 tareas; cerrada el 2026-12-14 tras las pruebas manuales ([PR #17](https://github.com/Junix1717/systempulse/pull/17), `889467e`) |
 | 3 — Interfaz y tiempo real | MVP | ✅ 12 de 12 tareas (PRs #19–#31). Plan aprobado el 2026-12-14 ([PHASE3.md](PHASE3.md), [ADR 0007](adr/0007-interfaz-fase-3.md); [PR #18](https://github.com/Junix1717/systempulse/pull/18), `3d8f824`). Línea base de estabilidad y pruebas intermitentes: [PR #32](https://github.com/Junix1717/systempulse/pull/32), `cf43fee` |
-| 4 — Persistencia e historial | MVP (v0.1.0) | 🔄 Plan aprobado el 2026-12-24 ([PHASE4.md](PHASE4.md), [ADR 0008](adr/0008-persistencia-fase-4.md); [PR #33](https://github.com/Junix1717/systempulse/pull/33), `30a1745`). 2 de 8 tareas |
+| 4 — Persistencia e historial | MVP (v0.1.0) | 🔄 Plan aprobado el 2026-12-24 ([PHASE4.md](PHASE4.md), [ADR 0008](adr/0008-persistencia-fase-4.md); [PR #33](https://github.com/Junix1717/systempulse/pull/33), `30a1745`). 3 de 8 tareas |
 | 5a — Alertas y exportación | v0.2 | ⏳ |
 | 5b — GPU | v0.3 | ⏳ |
 | 5c — Anomalías y diagnósticos | v0.4 | ⏳ |
@@ -91,8 +91,8 @@ Plan, arquitectura y **criterios de aceptación** de esta fase: [PHASE4.md](PHAS
 | ID | Tarea | Estado |
 | --- | --- | --- |
 | 4.1 | Esquema + migraciones + `docs/DATABASE.md` | ✅ `store::open` y migrador propio, probados con base vacía, existente con datos, migración fallida a la mitad, base más nueva y 4 conexiones a la vez. [PR #34](https://github.com/Junix1717/systempulse/pull/34), `281808b` |
-| 4.2 | Hilo escritor con lotes y WAL | ✅ `Store`: ventanas de 5 s, lotes de 30 s, recuperación de fallos y una sola instancia. Verificado en la app real con `verify-store.mjs`. **Puerta de memoria cumplida:** 38,1 MB de 40. Rama `feat/store-writer` |
-| 4.3 | Downsampling a 1 min y 1 h | ⏳ |
+| 4.2 | Hilo escritor con lotes y WAL | ✅ `Store`: ventanas de 5 s, lotes de 30 s, recuperación de fallos y una sola instancia. Verificado en la app real con `verify-store.mjs`. **Puerta de memoria cumplida:** 38,1 MB de 40. [PR #35](https://github.com/Junix1717/systempulse/pull/35), `7d155c8` |
+| 4.3 | Downsampling a 1 min y 1 h | ✅ `store::rollup`: coincide con un cálculo de referencia en SQL escrito aparte, también tras interrumpirlo y repetirlo. Verificado en la app real con `verify-store.mjs`. Rama `feat/store-rollups` |
 | 4.4 | Retención + vacuum incremental | ⏳ |
 | 4.5 | Comando `get_history` con selección de nivel y límite de puntos | ⏳ |
 | 4.6 | Vista History | ⏳ |

@@ -1,8 +1,8 @@
 # Almacenamiento de SystemPulse
 
-_Última actualización: 2026-12-24 (tarea 4.2)._
+_Última actualización: 2026-12-25 (tarea 4.3)._
 
-> **Estado:** la app guarda el nivel crudo (tareas 4.1 y 4.2, `systempulse_core::store`). **Todavía no hay agregados, retención ni consulta:** llegan en las tareas 4.3 a 4.5, y hasta entonces la base crece sin límite. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
+> **Estado:** la app guarda los tres niveles (tareas 4.1 a 4.3, `systempulse_core::store`). **Todavía no hay retención ni consulta:** llegan en las tareas 4.4 y 4.5, y hasta entonces la base crece sin límite. Plan completo en [PHASE4.md](PHASE4.md); decisiones en el [ADR 0008](adr/0008-persistencia-fase-4.md).
 
 ## Principios
 
@@ -85,9 +85,30 @@ SQL completo, con comentarios: [`0001_initial.sql`](../crates/systempulse-core/s
 
 **Para pruebas con la app real:** la variable `SYSTEMPULSE_DATA_DIR` sustituye la carpeta de datos completa (base, ajustes y logs).
 
-## Agregados y retención (tareas 4.3 y 4.4)
+## Agregados (tarea 4.3)
 
-- El mismo hilo calculará los agregados, aplicará la retención cada hora y hará el vacuum incremental por partes.
+`store/rollup.rs`, en el mismo hilo, después de cada lote y en transacciones aparte: si un agregado falla, las ventanas ya están guardadas y se reintenta en el siguiente lote.
+
+- **El minuto sale del nivel crudo y la hora, del minuto.** Las filas se leen por orden de clave y se agrupan en Rust.
+- **Cuándo se cierra un minuto:** cuando ya hay una ventana posterior, no cuando lo dice el reloj. Los minutos sin ventanas no se crean: son huecos.
+- **`rollup_state` avanza en la misma transacción** que las filas. Si la app muere a mitad, al volver sigue donde estaba, y repetir un tramo da el mismo resultado.
+- **Trabajo atrasado:** se agrega por tramos (6 h de ventanas o 72 h de minutos por transacción), con un límite de 200 ms por lote para no retrasar el cierre.
+
+| Columna | Cálculo |
+| --- | --- |
+| `n` | Suma |
+| `_avg` | Media ponderada por `n`, sin las filas a `NULL` |
+| `_max` | El mayor de los máximos: el pico real de 1 s |
+| `_min` | La menor de las **medias** de ventana (5 s): el nivel crudo no guarda mínimos |
+| `_p95` (solo hora) | Percentil 95 de las **medias por minuto**, por rango más cercano y sin ponderar |
+| `mem_total`, `commit_limit`, `used_bytes`, `total_bytes` | Último valor conocido |
+
+- **Si el reloj retrocede** y llegan ventanas nuevas a un minuto u hora ya agregados, se rehacen en la misma transacción que las guarda.
+- **Un agregado nunca se sustituye por otro con menos muestras.** Así, rehacer un minuto cuyo origen ya haya borrado la retención no lo empeora.
+
+## Retención (tarea 4.4)
+
+- El mismo hilo aplicará la retención cada hora y hará el vacuum incremental por partes. No debe borrar filas posteriores a `until_ts` del nivel siguiente.
 
 ## Lectura (tarea 4.5)
 

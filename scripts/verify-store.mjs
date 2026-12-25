@@ -1,4 +1,5 @@
-// Verifica en la app real que el historial se guarda (tarea 4.2, PHASE4 §5).
+// Verifica en la app real que el historial se guarda y se agrega (tareas 4.2
+// y 4.3, PHASE4 §5).
 // Arranca la app ella misma, con una carpeta de datos temporal
 // (SYSTEMPULSE_DATA_DIR): nunca toca el historial ni los ajustes del usuario.
 //
@@ -8,8 +9,12 @@
 // 2. Una segunda instancia abierta a la vez no escribe, y toma el relevo cuando
 //    la primera se cierra.
 // 3. Se termina la segunda a la fuerza: la base queda íntegra.
+// 4. Agregados (4.3): con la app cerrada se añaden dos días de ventanas
+//    sintéticas anteriores a las reales y se borra lo agregado. Al arrancar, la
+//    app debe ponerse al día, y sus minutos y horas coincidir con los calculados
+//    aquí.
 //
-// Tarda unos 80 s. Uso: node scripts/verify-store.mjs <exe> <puerto>
+// Tarda unos 90 s. Uso: node scripts/verify-store.mjs <exe> <puerto>
 // Sale con código 0 si todo es correcto. Ver docs/TESTING.md.
 import { execFile, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -97,6 +102,59 @@ function reference(snapshots) {
     ]),
   );
 }
+
+/** Dos días de ventanas crudas que acaban dos horas antes de `end`, con huecos. */
+function insertHistory(end) {
+  const db = new DatabaseSync(database);
+  try {
+    const insert = db.prepare(
+      'INSERT INTO system_raw (ts, n, cpu_avg, cpu_max, net_rx_avg, net_rx_max) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    const last = Math.floor(end / WINDOW_MS) * WINDOW_MS - 2 * 3_600_000;
+    db.exec('BEGIN');
+    for (const level of ['1m', '1h'])
+      for (const table of ['system', 'disk', 'net']) db.exec(`DELETE FROM ${table}_${level}`);
+    db.exec('DELETE FROM rollup_state');
+    let count = 0;
+    for (let i = 0; i < 34560; i++) {
+      if (i % 997 < 40 || i % 13 === 0) continue;
+      const cpu = i % 17 === 0 ? null : (i * 37) % 101;
+      const rx = (i * 7919) % 100003;
+      insert.run(last - i * WINDOW_MS, 1 + (i % 5), cpu, cpu, rx, rx * 2);
+      count++;
+    }
+    db.exec('COMMIT');
+    return count;
+  } finally {
+    db.close();
+  }
+}
+
+/** Agregados calculados aparte: una fila por minuto u hora (`width`, en ms). */
+function aggregate(rows, width, end) {
+  const groups = new Map();
+  for (const row of rows) {
+    const ts = Math.floor(row.ts / width) * width;
+    if (ts < end) groups.set(ts, [...(groups.get(ts) ?? []), row]);
+  }
+  return [...groups].map(([ts, all]) => {
+    const known = all.filter((r) => r.avg !== null);
+    const sorted = known.map((r) => r.avg).sort((a, b) => a - b);
+    const weight = known.reduce((sum, r) => sum + r.n, 0);
+    return {
+      ts,
+      n: all.reduce((sum, r) => sum + r.n, 0),
+      avg: known.length ? known.reduce((sum, r) => sum + r.avg * r.n, 0) / weight : null,
+      min: known.length ? Math.min(...known.map((r) => r.min)) : null,
+      max: known.length ? Math.max(...known.map((r) => r.max)) : null,
+      p95: sorted[Math.ceil((sorted.length * 95) / 100) - 1] ?? null,
+    };
+  });
+}
+const differences = (saved, expected, keys) =>
+  Math.abs(saved.length - expected.length) +
+  expected.filter((e, i) => !keys.every((key) => close(e[key], saved[i]?.[key] ?? null))).length;
+
 const close = (a, b) =>
   a === b ||
   (a !== null && b !== null && Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b)));
@@ -157,6 +215,43 @@ try {
   checks.integrityAfterKill =
     query('PRAGMA integrity_check')[0].integrity_check === 'ok' &&
     query('SELECT count(*) AS c FROM system_raw')[0].c >= saved.size + after;
+
+  details.syntheticWindows = insertHistory(before);
+  const starting = Date.now();
+  const third = launch();
+  const until = () =>
+    Object.fromEntries(
+      query('SELECT level, until_ts FROM rollup_state').map((r) => [r.level, r.until_ts]),
+    );
+  const newest = Math.floor(query('SELECT max(ts) AS ts FROM system_raw')[0].ts / 60000) * 60000;
+  while (Date.now() - starting < 100000) {
+    await sleep(250);
+    if (until()['1m'] >= newest && until()['1h'] >= Math.floor(newest / 3600000) * 3600000) break;
+  }
+  details.catchUpMs = Date.now() - starting;
+  // `ts < end`: el minuto y la hora en curso no se agregan hasta completarse.
+  const end = until();
+  third.kill();
+  await third.exited;
+  await sleep(500);
+  const raw = query(
+    'SELECT ts, n, cpu_avg AS avg, cpu_avg AS min, cpu_max AS max FROM system_raw ORDER BY ts',
+  );
+  const level = (name, p95) =>
+    query(`SELECT ts, n, cpu_avg AS avg, cpu_min AS min, cpu_max AS max${p95}
+           FROM system_${name} ORDER BY ts`);
+  const minutes = aggregate(raw, 60000, end['1m']);
+  const hours = aggregate(minutes, 3600000, end['1h']);
+  const stats = ['ts', 'n', 'avg', 'min', 'max'];
+  details.minutes = minutes.length;
+  details.hours = hours.length;
+  details.minuteMismatches = differences(level('1m', ''), minutes, stats);
+  details.hourMismatches = differences(level('1h', ', cpu_p95 AS p95'), hours, [...stats, 'p95']);
+  checks.caughtUp = end['1m'] >= newest;
+  checks.minutesMatch = minutes.length > 2000 && details.minuteMismatches === 0;
+  checks.hoursMatch = hours.length > 40 && details.hourMismatches === 0;
+  checks.integrityAfterCatchUp = query('PRAGMA integrity_check')[0].integrity_check === 'ok';
+
   details.warnings = log()
     .split('\n')
     .filter((line) => / (WARN|ERROR) /.test(line));
