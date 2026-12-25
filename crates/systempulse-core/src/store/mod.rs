@@ -1,12 +1,14 @@
 //! Historial de métricas en SQLite (Fase 4, ADR 0008).
 //!
 //! [`Store`] guarda en su propio hilo lo que publica el sampler (tarea 4.2): lo
-//! agrupa en ventanas de 5 s y escribe un lote cada 30 s. Si el historial falla,
-//! la app sigue funcionando en tiempo real y [`Store::status`] dice por qué.
+//! agrupa en ventanas de 5 s, escribe un lote cada 30 s y calcula los agregados de
+//! 1 minuto y 1 hora (tarea 4.3). Si el historial falla, la app sigue funcionando
+//! en tiempo real y [`Store::status`] dice por qué.
 //!
-//! Los agregados, la retención y las consultas llegan en las tareas siguientes
+//! La retención y las consultas llegan en las tareas siguientes
 //! (`docs/PHASE4.md` §8). El esquema se describe en `docs/DATABASE.md`.
 
+mod rollup;
 mod schema;
 #[cfg(test)]
 mod test_util;

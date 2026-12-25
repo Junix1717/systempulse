@@ -17,13 +17,18 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use tracing::{debug, error, info, warn};
 
 use super::window::{DiskStats, NetStats, Window, WindowBuilder};
-use super::{StoreConfig, StoreState, StoreStatus, open};
+use super::{StoreConfig, StoreState, StoreStatus, open, rollup};
 use crate::error::StoreError;
 use crate::model::Snapshot;
 
 /// Espera máxima por una base bloqueada al escribir. Es corta porque hay
 /// reintento en el siguiente lote, y porque al cerrar la app no se puede esperar.
 const WRITE_BUSY_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// Tiempo dedicado a los agregados en cada lote. En marcha sobran unos
+/// milisegundos; el límite reparte el trabajo atrasado al arrancar y evita que
+/// retrase el cierre.
+const ROLLUP_BUDGET: Duration = Duration::from_millis(200);
 
 /// Estado compartido con [`Store`](super::Store), que lo lee.
 #[derive(Debug, Default)]
@@ -218,6 +223,7 @@ impl Writer {
         }
     }
 
+    /// Escribe las ventanas pendientes y pone al día los agregados.
     fn write_pending(&mut self) -> Result<(), StoreError> {
         if self.lock.is_none() {
             self.lock = Some(lock_file(&self.config.path)?);
@@ -230,27 +236,15 @@ impl Writer {
                 empty.insert(connection)
             }
         };
-        if self.pending.is_empty() {
-            return Ok(());
+        if !self.pending.is_empty() {
+            let conflicts = write_batch(connection, &self.pending)?;
+            let written = self.pending.len() as u64;
+            self.pending.clear();
+            count_saved(&self.status, written, conflicts);
         }
-        let conflicts = write_batch(connection, &self.pending)?;
-        let written = self.pending.len() as u64;
-        self.pending.clear();
-        let mut status = self.status.lock();
-        status.saved_windows += written - conflicts;
-        if status.state == StoreState::OtherInstance {
-            // Relevo: la otra instancia guardó parte de estas ventanas antes de
-            // cerrarse. Es lo esperado, y las demás tapan el hueco del cambio.
-            debug!(conflicts, "relevo de la otra instancia");
-            return Ok(());
-        }
-        status.conflicts += conflicts;
-        drop(status);
-        if conflicts > 0 {
-            // El reloj retrocedió, o la app se reabrió en la misma ventana.
-            warn!(conflicts, "ventanas ya guardadas: se conserva la anterior");
-        }
-        debug!(written, "lote del historial guardado");
+        // Después de guardar y en otras transacciones: un fallo aquí no pierde
+        // ventanas, y se reintenta en el siguiente lote.
+        rollup::advance(connection, ROLLUP_BUDGET)?;
         Ok(())
     }
 
@@ -289,6 +283,25 @@ impl Writer {
         }
         status.state = state;
     }
+}
+
+/// Suma un lote guardado a los contadores.
+fn count_saved(status: &SharedStatus, written: u64, conflicts: u64) {
+    let mut status = status.lock();
+    status.saved_windows += written - conflicts;
+    if status.state == StoreState::OtherInstance {
+        // Relevo: la otra instancia guardó parte de estas ventanas antes de
+        // cerrarse. Es lo esperado, y las demás tapan el hueco del cambio.
+        debug!(conflicts, "relevo de la otra instancia");
+        return;
+    }
+    status.conflicts += conflicts;
+    drop(status);
+    if conflicts > 0 {
+        // El reloj retrocedió, o la app se reabrió en la misma ventana.
+        warn!(conflicts, "ventanas ya guardadas: se conserva la anterior");
+    }
+    debug!(written, "lote del historial guardado");
 }
 
 /// Toma el bloqueo que permite escribir a una sola instancia de la app.
@@ -377,11 +390,13 @@ fn write_batch(
 ) -> Result<u64, rusqlite::Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut conflicts = 0;
+    let mut added = Vec::with_capacity(windows.len());
     for window in windows {
         if insert_system(&transaction, window)? == 0 {
             conflicts += 1;
             continue;
         }
+        added.push(int(window.ts));
         for disk in &window.disks {
             insert_disk(&transaction, window.ts, disk)?;
         }
@@ -389,6 +404,7 @@ fn write_batch(
             insert_network(&transaction, window.ts, network)?;
         }
     }
+    rollup::refresh_late(&transaction, &added)?;
     transaction.commit()?;
     Ok(conflicts)
 }
@@ -792,6 +808,101 @@ mod tests {
             )
             .unwrap();
         assert!((kept - 10.0).abs() < f64::EPSILON, "{kept}");
+    }
+
+    fn rows(dir: &TempDir, sql: &str) -> Vec<(i64, i64, f64)> {
+        let db = Connection::open(dir.db()).unwrap();
+        let mut statement = db.prepare(sql).unwrap();
+        let rows = statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)));
+        rows.unwrap().map(Result::unwrap).collect()
+    }
+
+    /// Los agregados se calculan lote a lote, también tras reiniciar en mitad de
+    /// un minuto, y el que está en curso espera a completarse.
+    #[test]
+    fn minutes_and_hours_are_aggregated_as_they_complete() {
+        let dir = TempDir::new();
+        let mut first = writer(&dir);
+        let start = Instant::now();
+        // 1 h y 30 s de muestras de 5 s, un lote cada 30 s, desde las 00:59:00.
+        let sample = |i: u64| snapshot(3_540_000 + i * 5_000, Some((i % 12) as f32));
+        for i in 0..726 {
+            first.push(&sample(i), start + Duration::from_secs(i * 5));
+        }
+        first.finish();
+        drop(first);
+        let minutes = "SELECT ts, n, cpu_avg FROM system_1m ORDER BY ts";
+        assert_eq!(rows(&dir, minutes).len(), 60);
+        let hours = "SELECT ts, n, cpu_avg FROM system_1h ORDER BY ts";
+        assert_eq!(rows(&dir, hours), [(0, 12, 5.5)], "la 01:00 sigue abierta");
+
+        let mut second = writer(&dir);
+        for i in 726..750 {
+            second.push(&sample(i), start + Duration::from_secs(i * 5));
+        }
+        second.finish();
+        let saved = rows(&dir, minutes);
+        assert_eq!(saved.len(), 62);
+        for (i, row) in (0..).zip(saved) {
+            assert_eq!(row, (3_540_000 + i * 60_000, 12, 5.5));
+        }
+        let expected = [(0, 12, 5.5), (3_600_000, 720, 5.5)];
+        assert_eq!(rows(&dir, hours), expected);
+    }
+
+    /// Ventanas que llegan a un minuto ya agregado porque el reloj retrocedió.
+    #[test]
+    fn windows_added_to_an_aggregated_hour_update_it() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        let now = Instant::now();
+        // Falta la segunda mitad del primer minuto; después, dos horas más tarde.
+        feed(&mut writer, 0..6);
+        feed(&mut writer, 1_440..1_442);
+        assert!(writer.save(now));
+        let minute = "SELECT ts, n, cpu_avg FROM system_1m WHERE ts = 0";
+        let hour = "SELECT ts, n, cpu_avg FROM system_1h WHERE ts = 0";
+        assert_eq!(rows(&dir, minute), [(0, 6, 10.0)]);
+        assert_eq!(rows(&dir, hour), [(0, 6, 10.0)]);
+
+        for i in 6..13 {
+            writer.push(&snapshot(i * 5_000, Some(40.0)), now);
+        }
+        assert!(writer.save(now));
+        assert_eq!(rows(&dir, minute), [(0, 12, 25.0)]);
+        assert_eq!(rows(&dir, hour), [(0, 12, 25.0)]);
+        assert_eq!(status(&writer).state, StoreState::Recording);
+    }
+
+    /// Un fallo al agregar no pierde las ventanas ni las cuenta dos veces.
+    #[test]
+    fn a_failed_rollup_is_retried_without_losing_windows() {
+        let dir = TempDir::new();
+        let mut writer = writer(&dir);
+        assert!(writer.save(Instant::now()));
+        let run = |writer: &Writer, sql: &str| {
+            let connection = writer.connection.as_ref().unwrap();
+            connection.execute_batch(sql).unwrap();
+        };
+        run(
+            &writer,
+            "CREATE TEMP TRIGGER cut BEFORE INSERT ON system_1m
+             BEGIN SELECT RAISE(ABORT, 'corte'); END;",
+        );
+        feed(&mut writer, 0..14);
+        assert!(writer.save(Instant::now()));
+        assert!(matches!(status(&writer).state, StoreState::Failing { .. }));
+        assert_eq!(count(&dir, "system_raw"), 13);
+        assert_eq!(count(&dir, "system_1m"), 0);
+
+        run(&writer, "DROP TRIGGER cut");
+        assert!(writer.save(Instant::now()));
+        assert_eq!(status(&writer).state, StoreState::Recording);
+        assert_eq!(count(&dir, "system_1m"), 1);
+        assert_eq!(
+            (status(&writer).saved_windows, status(&writer).conflicts),
+            (13, 0)
+        );
     }
 
     /// Ejecuta el bucle con `sent` muestras ya enviadas a un canal de 16 y un

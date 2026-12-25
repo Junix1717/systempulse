@@ -79,7 +79,10 @@ fn real_metrics_are_saved_and_the_last_window_is_flushed_on_close() {
 /// Variable con la que la prueba se lanza a sí misma como proceso hijo.
 const CHILD_ENV: &str = "SYSTEMPULSE_TEST_STORE_CHILD";
 
-/// Fuente de prueba: cada muestra avanza 5 s y lleva una unidad.
+const STEP_MS: u64 = 150_000;
+
+/// Fuente de prueba: cada muestra avanza 150 s, para llegar a completar horas, y
+/// lleva una unidad.
 struct FastSource {
     inner: SystemSource,
     n: u64,
@@ -91,7 +94,7 @@ impl Collector for FastSource {
     fn collect(&mut self, ctx: &SampleContext) -> Result<Snapshot, CollectError> {
         self.n += 1;
         let mut snapshot = self.inner.collect(ctx)?;
-        snapshot.ts_ms = self.n * 5_000;
+        snapshot.ts_ms = self.n * STEP_MS;
         snapshot.networks.clear();
         snapshot.disks = vec![DiskMetrics {
             id: "C:".to_owned(),
@@ -110,14 +113,20 @@ impl Collector for FastSource {
 
 /// Lo que ejecuta el hijo: escribir sin parar hasta que lo maten.
 fn write_forever(path: &Path) {
+    // Sigue donde lo dejó la ronda anterior; en la primera no hay tabla.
+    let last: Option<i64> = Connection::open(path)
+        .unwrap()
+        .query_row("SELECT max(ts) FROM system_raw", [], |row| row.get(0))
+        .unwrap_or_default();
+    let written = u64::try_from(last.unwrap_or_default()).unwrap() / STEP_MS;
     let config = SamplerConfig {
         interval: Duration::from_millis(1),
         ..SamplerConfig::default()
     };
-    let sampler = Sampler::spawn(config, || {
+    let sampler = Sampler::spawn(config, move || {
         Ok(FastSource {
             inner: SystemSource::new()?,
-            n: 0,
+            n: written,
         })
     })
     .unwrap();
@@ -155,7 +164,28 @@ fn a_killed_process_leaves_a_consistent_database() {
         let system = number(&db, "SELECT count(*) FROM system_raw");
         assert!(system > 0, "ronda {round}: el hijo no llegó a escribir");
         assert_eq!(system, number(&db, "SELECT count(*) FROM disk_raw"));
+        // Agregados (4.3): cada muestra anterior a `until_ts` está en ellos una vez.
+        for (level, source, target) in [("1m", "raw", "1m"), ("1h", "1m", "1h")] {
+            let until = format!("(SELECT until_ts FROM rollup_state WHERE level = '{level}')");
+            for table in ["system", "disk"] {
+                let aggregated = number(
+                    &db,
+                    &format!("SELECT ifnull(sum(n), 0) FROM {table}_{target}"),
+                );
+                let sql =
+                    format!("SELECT ifnull(sum(n), 0) FROM {table}_{source} WHERE ts < {until}");
+                assert_eq!(
+                    aggregated,
+                    number(&db, &sql),
+                    "ronda {round}, {table}_{target}"
+                );
+            }
+        }
     }
+
+    let db = Connection::open(dir.db()).unwrap();
+    assert!(number(&db, "SELECT count(*) FROM system_1h") > 0);
+    drop(db);
 
     let sampler = Sampler::spawn(SamplerConfig::default(), SystemSource::new).unwrap();
     let store = Store::spawn(&sampler, StoreConfig::new(dir.db())).unwrap();
